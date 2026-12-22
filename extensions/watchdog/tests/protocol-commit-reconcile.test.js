@@ -29,6 +29,7 @@ import {
   classifyCanonicalProtocolCommit,
   clearProtocolCommitReconcileState,
   flushProtocolCommitDeferredRelease,
+  getProtocolCommitReconcileStateCounts,
   __setProtocolCommitReconcileGraceMsForTest,
 } from "../lib/protocol/protocol-commit-reconcile.js";
 
@@ -54,6 +55,16 @@ const logger = {
   warn() {},
   error() {},
 };
+
+// 等 reconcile 真正收完尾,不等固定时长:一次收尾要几十次小文件读写,平时 0.1 秒,机器忙时要好几秒。
+// 完成的标志是产品在 agent_end 流水线跑完后紧接着挂上的延迟释放(挂 4 秒,轮询不会错过);每个用例开始时都为 0。
+async function waitForReconcileCompleted() {
+  const startedAt = Date.now();
+  while (getProtocolCommitReconcileStateCounts().pendingDeferredReleases === 0) {
+    assert.ok(Date.now() - startedAt < 20_000, "reconcile 20 秒内没有收尾:提交没被观察到,或收尾被拒");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
 
 function createHookApi() {
   const handlers = new Map();
@@ -224,7 +235,7 @@ test("canonical outbox commit reconciles running worker session without natural 
       agentId: workerId,
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 800));
+    await waitForReconcileCompleted();
 
     const persisted = JSON.parse(await readFile(contractPath, "utf8"));
     assert.equal(
@@ -394,7 +405,7 @@ test("canonical outbox commit follows workspace symlink aliases used by real wor
       agentId: workerId,
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 800));
+    await waitForReconcileCompleted();
 
     const persisted = JSON.parse(await readFile(contractPath, "utf8"));
     assert.equal(
@@ -620,7 +631,7 @@ test("loop hard stop after output commit keeps following graph topology", async 
       });
     }
 
-    await new Promise((resolve) => setTimeout(resolve, 800));
+    await waitForReconcileCompleted();
 
     const persisted = JSON.parse(await readFile(contractPath, "utf8"));
     assert.notEqual(
@@ -934,7 +945,7 @@ test("canonical outbox commit ignores stale runtime_result artifact inventory an
       agentId: workerId,
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 800));
+    await waitForReconcileCompleted();
 
     const persisted = JSON.parse(await readFile(contractPath, "utf8"));
     assert.equal(
@@ -1056,7 +1067,7 @@ test("canonical outbox commit is observed even when the tool event has no writab
       agentId: workerId,
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 800));
+    await waitForReconcileCompleted();
 
     const persisted = JSON.parse(await readFile(contractPath, "utf8"));
     assert.equal(
