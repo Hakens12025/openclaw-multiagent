@@ -1,10 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
 import { mkdir, rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-import { runGlobalTestEnvironmentSerial } from "../lib/formal-runtime/test-locks.js";
+// 锁根在系统临时目录下、全机共用;本文件会整个删掉它,不隔离就会删掉同时在跑的别的 run 的锁。
+const privateTmp = mkdtempSync(join(tmpdir(), "test-locks-"));
+Object.assign(process.env, { TMPDIR: privateTmp, TEMP: privateTmp, TMP: privateTmp });
+const { runGlobalTestEnvironmentSerial } = await import("../lib/formal-runtime/test-locks.js");
+
+test.after(() => rm(privateTmp, { recursive: true, force: true }));
 
 const TEST_LOCK_ROOT = join(tmpdir(), "openclaw-test-locks");
 const GLOBAL_LOCK_DIR = join(TEST_LOCK_ROOT, "global-test-environment");
