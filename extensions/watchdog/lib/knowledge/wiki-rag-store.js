@@ -428,6 +428,15 @@ export async function embedChunkPlanToIndex({ plan, indexPath, force = false, lo
   };
 }
 
+// 词法-only 库的索引:块就是记录,不嵌入、不带向量,因此与 ollama 是否在线无关。lexicalOnly 标记随 index 走
+// (同 temporal/conflict 的理由:检索期只拿到 index)。model 留 null → 日后改回向量库时必然全量重嵌。
+export async function writeLexicalOnlyIndex({ plan, indexPath, temporal = false, conflict = null }) {
+  const builtAt = new Date().toISOString();
+  const index = { model: null, builtAt, lexicalOnly: true, ...(temporal ? { temporal: true } : {}), ...(conflict ? { conflict } : {}), chunks: plan };
+  await atomicWriteFile(indexPath, JSON.stringify(index, null, 2));
+  return { ok: true, model: null, builtAt, chunkCount: plan.length };
+}
+
 // wiki 索引 = wiki/ 目录 chunk plan → embedChunkPlanToIndex(INDEX_FILE)。
 // Incremental build (unless force): reuse vectors for unchanged hashes, re-embed changed/new, drop dead.
 // headingPrefix:见 buildChunkPlanFromPages。A/B 时配合 indexPath 建 alt 索引(别覆盖主索引);

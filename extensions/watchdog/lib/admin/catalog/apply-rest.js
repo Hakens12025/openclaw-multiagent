@@ -359,6 +359,18 @@ export const APPLY_REST_SURFACES = [
     summary: "重建某知识库的 RAG 索引(增量 hash,仅改动 chunk 重 embed)。源文件改动后重新接地检索。",
   },
   {
+    id: "apply.run_notes_reindex",
+    stage: "apply",
+    risk: "safe",
+    method: "POST",
+    path: "/watchdog/run-notes/reindex",
+    operatorPhase: "O2",
+    confirmation: "none",
+    status: "active",
+    operatorExecutable: true,
+    summary: "从运行账重新导出自由文本(申报摘要/失败原因/假设/阻碍/偏离)并重建 run-notes 词法库,首跑时登记该库(绑 operator)。之后用 inspect.knowledge_kb_search 检索(kbId=run-notes,可带 asOf);结构化提问用 inspect.run_ledger。",
+  },
+  {
     id: "apply.knowledge_remove",
     stage: "apply",
     risk: "destructive",
@@ -428,7 +440,7 @@ export const APPLY_REST_SURFACES = [
     confirmation: "none",
     status: "active",
     operatorExecutable: true,
-    summary: "配置某 KB 的时态/元数据规则(temporal 开关 + metadataRules:声明 source/time/fields 来自哪些 front-matter 键)。需重建索引生效。",
+    summary: "配置某 KB 的时态/元数据规则(temporal 开关 + metadataRules:声明 source/time/fields 来自哪些 front-matter 键)与 lexicalOnly(只开词法腿)。需重建索引生效。",
   },
   {
     id: "apply.chart_create",

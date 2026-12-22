@@ -154,17 +154,20 @@ export async function hybridSearchOverIndex(queryText, index, { topK = 5, asOf =
 
   let vector = [];
   let degraded = false;
-  try {
-    const cfg = await resolveWikiRagEmbedConfig();
-    // embedModel override(A/B 评测:查询须与索引同模型,否则向量不可比);默认走配置。
-    const queryEmbedding = await embedText(q, { model: embedModel || cfg.model, baseUrl: cfg.baseUrl });
-    vector = await searchWikiRag(queryEmbedding, { topK: wide, index: scopedIndex });
-  } catch {
-    degraded = true; // embed 不可用 → 退化成词法-only(仍有结果)
+  // index.lexicalOnly:该库按设计没有向量腿(KB spec 的 lexicalOnly),不碰 embed,也不算降级。
+  if (!index.lexicalOnly) {
+    try {
+      const cfg = await resolveWikiRagEmbedConfig();
+      // embedModel override(A/B 评测:查询须与索引同模型,否则向量不可比);默认走配置。
+      const queryEmbedding = await embedText(q, { model: embedModel || cfg.model, baseUrl: cfg.baseUrl });
+      vector = await searchWikiRag(queryEmbedding, { topK: wide, index: scopedIndex });
+    } catch {
+      degraded = true; // embed 不可用 → 退化成词法-only(仍有结果)
+    }
   }
 
   if (vector.length === 0 && lexical.length === 0) {
-    return { ok: false, degraded: true, results: [] };
+    return index.lexicalOnly ? { ok: true, degraded: false, results: [] } : { ok: false, degraded: true, results: [] };
   }
   const fused = rrfFuse([vector, lexical], { topK: wide }); // wide 供分歧 + rerank;results 仍切 topK
   const cap = Math.max(1, Number(topK) || 5);

@@ -16,28 +16,17 @@ RAG 分三层,三层的正解不同:
 
 ---
 
-## T2|运行时记录库(用户 2026-08-12 拍板;设计定稿见本次会话)
+## T2|运行时记录库 —— ✅ 已落地为 records.db 的投影(2026-12-22),余一项
 
-以合约-runID 为键的 append-only JSONL 台账,`agent_end` 终态时刻**一次 join 落盘**
-(真值已在 tracker/artifact-store/session-trace/evaluation-verdicts,台账是汇编不是采集)。
+**裁决:不建 JSONL 台账。** 原案(2026-08-12)是 `agent_end` 时把各店 join 成一份 append-only JSONL;
+此后记录面收口,records.db 自 v232 起是唯一记账真值,原案点名的来源也已变(evaluation-verdicts 退役,
+session-trace 并入 records)。再落一份「终态汇编」就是第二真值:要么与 records.db 漂移,要么得写对账。
+故 T2 的意图全部以**只读投影**实现,现算不落盘;代价是每次查询要扫一遍 run 事件(合成库 5000 合约约 0.3 s,
+按真实规模复核)。落地内容见「已结案」。
 
-- [ ] **前置(阻塞):与三系统"判决:记"边界协调** —— 并发线刚切除 examiner 面、立 submit_output
-      (cb5679f)。agent 声明字段必须消费 submit_output payload,不另开协议。先对齐再动工。
-- [ ] 记录 schema(带版本号),**每字段标 provenance**:
-      `system`(时间轴/时长分相/唤醒重试中断/超时硬停/provider+fallback/token/工具调用计数/
-      协作动作/交付物清单+expectations diff/E-code/degraded/trace 完整性/合约链/automation 轮次)
-      `agent`(忠实度/质量/假设/阻碍/偏离 —— 经 submit_output)
-      `derived`(时长分位/expectation 匹配率/异常标志)。(原 `reviewer` provenance 依赖的
-      request_review/评审链已整体退役 v225,该类字段取消,现役记账事实见 record-plane records.db。)
-- [ ] 派生健康指标:**agent 自报质量 vs 系统实测的偏差,按 agent 累积**(抓惯性高报)。
-- [ ] 查询面 `inspect.run_ledger`:过滤/排序/聚合(分组、分位数)/**抽样一等公民**(seeded+分层)。
-      几千条 JS 全扫毫秒级,零依赖。
-- [ ] 自由文本字段(自评/反馈/错误信息)注册为普通用户 KB,scope:agent 绑 operator,
-      **只开词法腿**,metadataRules 提 runId/agentId/time,temporal+asOf 点时查询。零新检索机器。
-- [ ] 聚合快照(per-agent/per-week)供 operator 面板;派生可重算,非真值。
-- 判据(为什么不用向量):运行时记录是同表单高重复模板,嵌入空间塌缩(wiki 仅"兄弟 section 相似"
-  dupSlotRate 已 48.8%,此处更甚);operator 查询九成是过滤/聚合/抽样,recall 不是指标,
-  过滤正确性才是,结构化查询天生 100%。
+- [ ] **记录面还没有来源的字段**(投影里没有这些列,不编):token 用量、provider fallback 过程、E-code、
+      检索降级标记、交付物清单(现只有 `collected` 与期望核对数)、automation 轮次。
+      要哪项就在对应生命周期时刻的事件 payload 里加键(范式:`collected` 的 model/provider),投影加一列即可。
 
 ## T3|memos rerank —— ✅ 空间已认证(2026-08-12),待生产化选型
 
@@ -131,3 +120,22 @@ pooling 物理封死)| contextual retrieval(违反本地跑;官方数字无独�
     wiki 集此前 0 条 ghost 标注 = 监控恒为 null,现标 2 条,依据是被标页页首自述已被取代(测试锁住该依据)。
   - **待测**:wiki 的 ghostHitRate 首个基线点需 ollama,本机未测(`node scripts/kb-eval.js wiki` 即记点)。
     2 条标注粒度很粗(一次变动 = 50pp),页面被取代时应随手补标。
+- **T2 运行时记录库**(2026-12-22):裁决与余项见上文 T2。
+  - **前置边界**:自述只走既有 `submit_output`(加可选 quality/fidelity 1-5 分、assumptions/blockers/deviations),
+    不另开协议;只进 `declared` 事件,**不写进 `submittedOutput`**,判定面看不见 —— 系统观察,不听自述。
+    `closed` 事件补 `source` 与期望核对数,「系统实测」这一侧才有数可比。
+  - **投影** `lib/record-plane/run-ledger.js`:一行 = 一个 (runId, contractId),字段表带版本,每字段标
+    `system` / `agent` / `derived`。测试合成的合约整份剔除。
+  - **查询面** `inspect.run_ledger`:过滤 / 排序 / 分组分位数 / 可复现的分层抽样(各层等额,稀有层抽得到,
+    层大小一并返回)。写错字段名、类型一律抛错:这里的指标是过滤正确性,不是召回。
+  - **健康指标** `inspect.run_health`:自评与实测的偏差按 agent 累积。只在平台真的量过的轮次比
+    (期望核对命中率;交付物核对不过 = 0);「有非空产物就算完成」不算测量,没量过报 n=0,不当成零偏差。
+    周快照同函数按 agent × ISO 周现算,不持久化(records.db 只增不删,历史周随时重算得出)。
+  - **自由文本库** `run-notes`:`apply.run_notes_reindex` 导出 → 首跑登记为普通用户库(scope:agent 绑 operator,
+    temporal,metadataRules 提 runId/agentId/time)→ 建索引。新增 KB 参数 `lexicalOnly`(不嵌入、检索不走向量、
+    不算降级),其它库默认关。**不跑就不存在**;跑过之后它会进 operator 的 grounding 预注入(与 wiki 名次交错、
+    分走 top-4 的位置),且内容是各 agent 的自由文本 —— 上线前先看这两点能否接受,不接受就删库只用按 kbId 检索。
+  - 为什么不用向量:运行记录是同表单高重复模板,嵌入空间塌缩(wiki 仅「兄弟 section 相似」dupSlotRate 已 48.8%);
+    提问九成是过滤 / 聚合 / 抽样,结构化查询的过滤正确性由类型保证。
+  - **待测**:真实 agent 会不会填自评、填得准不准,需上线后看 `inspect.run_health` 的 `calibration.selfReported`。
+    旧合约没有 `source` / 自评,相应列为 null。
