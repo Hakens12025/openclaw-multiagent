@@ -67,6 +67,7 @@ export function normalizeKnowledgeBaseSpec(value) {
         .map((s) => normalizeString(s))
         .filter(Boolean),
     ),
+    lexicalOnly: source.lexicalOnly === true,                    // 只开词法腿:不嵌入、检索不走向量(默认关)
     temporal: source.temporal === true,                          // Phase5:时态门控(默认关)
     metadataRules: normalizeMetadataRules(source.metadataRules), // Phase5:声明式提取规则(默认 null)
     conflict: normalizeConflictConfig(source.conflict),          // Phase5 v151:分歧派生配置(默认 null)
@@ -183,7 +184,7 @@ export async function removeKnowledgeBase(kbId) {
 // 却改不回来。scope 是可见性真值,必须可改;补在本函数(既有的"配置这个库"入口),不另开路径。
 // 注:scope 只决定**自动可见性**(selectAgentKnowledgeBases);按 kbId 直接寻址的路径
 // (searchKb / 评测 / kb-ask --kb)不受影响,降级不会让库变得不可达。
-export async function configureKnowledgeBase(kbId, { temporal, metadataRules, conflict, scope, agentId } = {}) {
+export async function configureKnowledgeBase(kbId, { temporal, lexicalOnly, metadataRules, conflict, scope, agentId } = {}) {
   const id = normalizeString(kbId);
   if (!id) throw new Error("missing knowledge base id");
   if (id === "wiki") throw new Error("cannot configure builtin knowledge base: wiki");
@@ -202,6 +203,7 @@ export async function configureKnowledgeBase(kbId, { temporal, metadataRules, co
     const merged = {
       ...existing,
       ...(temporal !== undefined ? { temporal: temporal === true } : {}),
+      ...(lexicalOnly !== undefined ? { lexicalOnly: lexicalOnly === true } : {}),
       ...(metadataRules !== undefined ? { metadataRules: normalizeMetadataRules(metadataRules) } : {}),
       ...(conflict !== undefined ? { conflict: normalizeConflictConfig(conflict) } : {}),
       ...rescope,

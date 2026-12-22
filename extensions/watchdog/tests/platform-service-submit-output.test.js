@@ -26,6 +26,8 @@ import {
 import { collectWorkerOutbox } from "../lib/routing/mailbox/runtime-mailbox-outbox-handlers.js";
 import { rememberTrackingState, deleteTrackingSession } from "../lib/store/tracker-store.js";
 import { agentWorkspace } from "../lib/state.js";
+import { flushRunEvents } from "../lib/archive/run-event-recorder.js";
+import { tryReadRunEventsFromDb } from "../lib/record-plane/record-reader.js";
 
 const logger = { info() {}, warn() {}, error() {} };
 
@@ -122,6 +124,64 @@ test("submit_output refuses when there is no active tracking session", async () 
   const { details } = await toolFor(`agent:nobody:${Date.now()}`).execute("call-1", { status: "failed" });
   assert.equal(details.accepted, false);
   assert.match(details.error, /no active tracking session/);
+});
+
+// ── 自述入账(rag-todo T2):记,但不听 ─────────────────────────────────────
+
+async function declareAndRead(tag, params) {
+  const sessionKey = `agent:submit-output-${tag}:${process.pid}`;
+  const lineage = { threadId: `t-so-${tag}-${process.pid}`, runId: `r-so-${tag}-${process.pid}` };
+  const state = { agentId: `submit-output-${tag}`, contract: { id: `TC-SO-${tag}-${process.pid}`, lineage } };
+  rememberTrackingState(sessionKey, state);
+  try {
+    const { details } = await toolFor(sessionKey).execute("call-1", params);
+    await flushRunEvents(lineage);
+    const declared = (tryReadRunEventsFromDb(lineage.runId) || []).find((event) => event.type === "declared");
+    return { details, state, payload: declared?.payload };
+  } finally {
+    deleteTrackingSession(sessionKey);
+  }
+}
+
+test("declared 事件带申报正文与自评;自评不进 submittedOutput(判定面看不见)", async () => {
+  const { details, state, payload } = await declareAndRead("full", {
+    status: "completed",
+    summary: "写完了报告",
+    quality: 5,
+    fidelity: 4,
+    assumptions: ["按 UTC 算日期"],
+    blockers: [],
+    deviations: ["没做图表", "  "],
+  });
+  assert.equal(details.accepted, true);
+  assert.deepEqual(payload, {
+    status: "completed",
+    summary: "写完了报告",
+    selfReport: { quality: 5, fidelity: 4, assumptions: ["按 UTC 算日期"], deviations: ["没做图表"] },
+  });
+  assert.deepEqual(state.submittedOutput, { status: "completed", summary: "写完了报告", reason: null });
+});
+
+test("只报状态时事件形状不变", async () => {
+  const { payload } = await declareAndRead("bare", { status: "failed" });
+  assert.deepEqual(payload, { status: "failed" });
+});
+
+// 本工具的承重职责是 status:自评填错不能连累它被拒收,但也不能静默吞掉。
+test("自评越界:声明照收,越界项点名退回", async () => {
+  const { details, payload } = await declareAndRead("range", { status: "failed", quality: 9, fidelity: "3" });
+  assert.equal(details.accepted, true);
+  assert.deepEqual(details.ignored, ["quality"]);
+  assert.deepEqual(payload.selfReport, { fidelity: 3 });
+});
+
+test("申报正文入账前脱敏", async () => {
+  const secret = `sk-${"a1B2".repeat(12)}`;
+  const { payload } = await declareAndRead("secret", {
+    status: "failed", reason: `用 ${secret} 调用被拒`, blockers: [`${secret} 过期`],
+  });
+  assert.equal(JSON.stringify(payload).includes(secret), false);
+  assert.match(payload.reason, /REDACTED/);
 });
 
 // ── 采集侧梯子:L1 > L3 ─────────────────────────────────────────────────────

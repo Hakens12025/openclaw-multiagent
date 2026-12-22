@@ -1,5 +1,4 @@
-import { searchWiki } from "../knowledge/wiki-rag-search.js";
-import { searchAgentKnowledge } from "../knowledge/knowledge-base.js";
+import { searchAgentKnowledge, searchKb } from "../knowledge/knowledge-base.js";
 import { AGENT_IDS } from "../agent/agent-metadata.js";
 import { normalizeString } from "../core/normalize.js";
 import { getSemanticSkillSpec } from "../prompt/semantic-skill-registry.js";
@@ -249,12 +248,12 @@ export async function buildOperatorKnowledgeContext({
 // agentId 给了 → per-agent 聚合检索(该 agent 绑定的 KB ∪ scope:'global' 的 KB)。wiki 是 global 种子库
 // (knowledge-base.js SEED_KNOWLEDGE_BASES),所以 wiki grounding 必然仍在;新增的是「用户自建的知识库
 // 也能被 meta-agent 读到」——此前用户建了库也没有任何运行时消费者。agentId 省略 → 纯 wiki(旧行为)。
-// 零回归依据:无用户库时 bound=[wiki],round-robin 合并退化成单表,结果与 searchWiki 逐条一致。
+// 零回归依据:无用户库时 bound=[wiki],round-robin 合并退化成单表,结果与 searchKb("wiki") 逐条一致。
 // 绑定关系是 KB spec 的 scope/agentId 数据,此处不含任何 agent 名字面量分支(通用机)。
 export async function retrieveGroundingNotes(requestText, limit = 4, { agentId = null } = {}) {
   const { results } = agentId
     ? await searchAgentKnowledge(agentId, requestText, { topK: limit, includeGlobal: true })
-    : await searchWiki(requestText, { topK: limit });
+    : await searchKb("wiki", requestText, { topK: limit });
   return (Array.isArray(results) ? results : []).map((r) => ({
     title: normalizeString(r.heading) || normalizeString(r.sourcePath) || normalizeString(r.kbId) || "wiki",
     sourcePath: normalizeString(r.sourcePath),

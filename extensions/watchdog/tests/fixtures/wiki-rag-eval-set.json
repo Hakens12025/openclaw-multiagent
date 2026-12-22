@@ -1,5 +1,7 @@
 {
   "_note": "wiki-RAG 召回率评测集。query 用中文(与 wiki 语料同语言=operator 真实查询场景;英文 query 测的是跨语言虚低)。expectedSourcePath 已 live grounding(searchWiki 真实返回的 sourcePath 格式 concepts|decisions/<file>.md)。recall 判定单位=sourcePath(section 级 heading 太细)。 【v186】expectedSourcePath 统一改为 OC 根相对(wiki/…):此前 wiki 索引的 sourcePath 相对 wiki/ 而用户库相对 OC 根,同名字段两种含义,模型只凭它无法定位文件(实测 worker 猜错路径连废三次 read)。两个构造器已合并到同一个 toRelPath。",
+  "role": "regression_guard",
+  "_roleNote": "【2026-12-22,rag-todo T7】退役为纯回归守卫:gold 覆盖 100%,配对二值检验能给出的最小 p=0.5,测不出任何改进,不再当 A/B 尺子。ghostSourcePaths 供 wiki 健康度长期监控,依据是被标页的页首自述(已被取代/SUPERSEDED),不影响 recall/MRR。",
   "topK": 10,
   "cases": [
     {
@@ -21,7 +23,11 @@
         "重复派工",
         "LoopSpec"
       ],
-      "category": "loop"
+      "category": "loop",
+      "ghostSourcePaths": [
+        "wiki/decisions/cycle-vs-registered-loop.md"
+      ],
+      "_ghostNote": "该页正文讲 LoopSpec 受控 loop,页首自述 SUPERSEDED 2026-08-18(回路整体退役)"
     },
     {
       "query": "operator 是什么?它和普通 agent 有什么区别?",
@@ -83,7 +89,11 @@
         "固定管线",
         "动态协作"
       ],
-      "category": "graph-edge"
+      "category": "graph-edge",
+      "ghostSourcePaths": [
+        "wiki/decisions/graph-as-runtime-truth.md"
+      ],
+      "_ghostNote": "该页正文答「协作请求必须经 graph 校验」,页首自述此半已于 2026-08-08 被 dynamic-collaboration-leaves-graph 取代"
     },
     {
       "query": "contract 是什么?它经历怎样的生命周期?",

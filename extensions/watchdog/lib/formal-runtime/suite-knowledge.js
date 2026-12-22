@@ -14,7 +14,7 @@ import { markBlocked, runCheck } from "./checks/check-runner.js";
 import { gatewayGetJson } from "./checks/check-http.js";
 import { loadConfig } from "./infra.js";
 import { embedText, resolveWikiRagEmbedConfig } from "../knowledge/wiki-rag-embed.js";
-import { searchWiki } from "../knowledge/wiki-rag-search.js";
+import { searchKb } from "../knowledge/knowledge-base.js";
 import { evaluateWikiRagRecall } from "../knowledge/wiki-rag-eval.js";
 
 // 与 tests/wiki-rag-recall.test.js 的回归地板逐字一致（那里是 gate 真值；改地板须两处同步）。
@@ -55,7 +55,8 @@ export function evaluateRecallFloors(result, floors = KNOWLEDGE_RECALL_FLOORS) {
   if (!(mrr >= floors.mrr)) breaches.push(`MRR=${mrr.toFixed(3)} < ${floors.mrr.toFixed(2)}`);
   const evidence = `n=${result?.total ?? 0}: recall@10=${(recallAt10 * 100).toFixed(1)}% (floor ${(floors.recallAt10 * 100).toFixed(0)}%), `
     + `recall@5=${(recallAt5 * 100).toFixed(1)}% (floor ${(floors.recallAt5 * 100).toFixed(0)}%), `
-    + `MRR=${mrr.toFixed(3)} (floor ${floors.mrr.toFixed(2)}) — floors mirror tests/wiki-rag-recall.test.js`;
+    + `MRR=${mrr.toFixed(3)} (floor ${floors.mrr.toFixed(2)}) — floors mirror tests/wiki-rag-recall.test.js`
+    + (result?.ghostHitRate == null ? "" : `; ghostHitRate=${(result.ghostHitRate * 100).toFixed(1)}% over ${result.ghostEvaluated} (health metric, not gated; trend via inspect.knowledge_health)`);
   return { ok: breaches.length === 0, breaches, evidence };
 }
 
@@ -132,7 +133,7 @@ export async function runKnowledgeSuite(run, context) {
     await runCheck(context, {
       ...KNOWLEDGE_CHECK_DESCRIPTORS[3],
       code: "E-KNOWLEDGE-002",
-      hint: "searchWiki degrades when embedText throws INSIDE the serving process; if a fresh `node` probe to localhost:11434 works but the gateway search stays degraded, the gateway process state is stale (e.g. cached embed dispatcher in lib/knowledge/wiki-rag-embed.js after an ollama restart) — restart the gateway (node openclawctl.js restart) and reindex via apply.wiki_reindex",
+      hint: "searchKb degrades when embedText throws INSIDE the serving process; if a fresh `node` probe to localhost:11434 works but the gateway search stays degraded, the gateway process state is stale (e.g. cached embed dispatcher in lib/knowledge/wiki-rag-embed.js after an ollama restart) — restart the gateway (node openclawctl.js restart) and reindex via apply.wiki_reindex",
     }, async () => {
       if (!searchBody) {
         // 上一条 check 连响应都没拿到（网络层抛了）→ 本检查没验证到，blocked 而非二次 fail。
@@ -144,13 +145,13 @@ export async function runKnowledgeSuite(run, context) {
       return `degraded=${searchBody.degraded === true} with embeddings up (${embedConfig.model})`;
     });
 
-    // ── 24 例 live recall 地板（in-process searchWiki = gate 测试同一条路径）──
+    // ── 24 例 live recall 地板（in-process searchKb("wiki") = gate 测试同一条路径）──
     await runCheck(context, { ...KNOWLEDGE_CHECK_DESCRIPTORS[4], code: "E-KNOWLEDGE-004" }, async () => {
       const cases = Array.isArray(fixture?.cases) ? fixture.cases : [];
       if (cases.length < 20) {
         return { status: "fail", evidence: `eval set too small: ${cases.length} cases (expected >=20)` };
       }
-      const result = await evaluateWikiRagRecall(cases, searchWiki, { topK: fixture.topK || 10 });
+      const result = await evaluateWikiRagRecall(cases, (query, options) => searchKb("wiki", query, options), { topK: fixture.topK || 10 });
       const verdict = evaluateRecallFloors(result);
       return verdict.ok ? verdict.evidence : { status: "fail", evidence: `${verdict.breaches.join("; ")} — ${verdict.evidence}` };
     });

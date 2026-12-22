@@ -4,12 +4,12 @@
  * 两部分:
  *  ① 确定性单测(总跑,进 gate): fake searchFn 验 evaluateWikiRagRecall 的 recall@k / MRR / 命中数学。
  *  ② live 评测(无 ollama 则 skip,复用 wiki-rag-store.test 的 embedText probe 模式):
- *     真 searchWiki 跑 24 例评测集,打印 recall 报告,断言 hybrid 回归地板(recall@10>=0.85 / @5>=0.65 / MRR>=0.5)
+ *     真 searchKb("wiki") 跑 24 例评测集,打印 recall 报告,断言 hybrid 回归地板(recall@10>=0.85 / @5>=0.65 / MRR>=0.5)
  *     + 查询改写救回填充词重的查询。
  *
  * 实测基线: 纯向量(v140)recall@1≈29% @5≈58% @10≈71% MRR≈0.41;
  *           HYBRID(v142,向量+词法 RRF,默认)recall@1≈42% @5≈79% @10≈96% MRR≈0.60。
- * searchWiki 现为 hybrid,故地板按 hybrid 基线抬高。地板低于基线=只抓真回归(如 RAG 挂了→归零),
+ * searchKb 为 hybrid,故地板按 hybrid 基线抬高。地板低于基线=只抓真回归(如 RAG 挂了→归零),
  * 不因 embedding 抖动 flaky(同模型同文本→同向量 + 词法确定)。
  */
 
@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 import { evaluateWikiRagRecall, formatRecallReport } from "../lib/knowledge/wiki-rag-eval.js";
-import { searchWiki } from "../lib/knowledge/wiki-rag-search.js";
+import { searchKb } from "../lib/knowledge/knowledge-base.js";
 import { embedText } from "../lib/knowledge/wiki-rag-embed.js";
 
 let ollamaUp = false;
@@ -72,7 +72,7 @@ test("live: wiki-RAG recall over eval set (skip if ollama down)", { skip: !ollam
   const fx = JSON.parse(await readFile(new URL("./fixtures/wiki-rag-eval-set.json", import.meta.url), "utf8"));
   assert.ok(Array.isArray(fx.cases) && fx.cases.length >= 20, "评测集应≥20 例");
 
-  const r = await evaluateWikiRagRecall(fx.cases, searchWiki, { topK: fx.topK || 10 });
+  const r = await evaluateWikiRagRecall(fx.cases, (q, options) => searchKb("wiki", q, options), { topK: fx.topK || 10 });
   // 打印报告(运行 RAG 严格度的可见度量)。
   console.log("\n" + formatRecallReport(r) + "\n");
 
@@ -82,9 +82,9 @@ test("live: wiki-RAG recall over eval set (skip if ollama down)", { skip: !ollam
   assert.ok(r.mrr >= 0.5, `MRR=${r.mrr.toFixed(3)} 应≥0.50`);
 });
 
-// 查询改写救回:填充词重的查询(此前 miss)经 searchWiki 内置改写 → 命中(skip if ollama down)。
+// 查询改写救回:填充词重的查询(此前 miss)经 searchKb 内置改写 → 命中(skip if ollama down)。
 test("live: 查询改写救回填充词重的查询(harness 落空查询 → top-5)", { skip: !ollamaUp }, async () => {
-  const r = await searchWiki("我想知道 harness 的四种模块是什么", { topK: 5 });
+  const r = await searchKb("wiki", "我想知道 harness 的四种模块是什么", { topK: 5 });
   assert.equal(r.ok, true);
   const hit = r.results.some((x) => x.sourcePath === "wiki/concepts/harness.md");
   assert.ok(hit, `改写后 harness.md 应进 top-5,实际: ${r.results.map((x) => x.sourcePath).join(", ")}`);

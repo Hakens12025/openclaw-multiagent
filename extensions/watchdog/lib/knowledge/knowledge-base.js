@@ -10,6 +10,7 @@ import {
   buildWikiRagIndex,
   loadRagIndexFile,
   embedChunkPlanToIndex,
+  writeLexicalOnlyIndex,
   buildChunkPlanForSources,
 } from "./wiki-rag-store.js";
 import { hybridSearchOverIndex } from "./wiki-rag-search.js";
@@ -21,14 +22,13 @@ const SEED_KNOWLEDGE_BASES = Object.freeze([
     id: "wiki",
     label: "系统 Wiki",
     kind: "builtin",
-    scope: "global",
-    sources: Object.freeze(["wiki"]), // wiki/ 目录(已排除 meta 页 index/log/schema/status)
+    scope: "global", // 语料 = wiki/ 目录,由 wiki-rag-store.readWikiPages 定(已排除 meta 页),不是 spec 参数
   }),
 ]);
 
 // 内置种子 ∪ 持久用户库。种子在前;normalizeKnowledgeBaseSpec 已拒绝 id="wiki" 的用户库 → 不会撞。
 export async function listKnowledgeBaseSpecs() {
-  const seed = SEED_KNOWLEDGE_BASES.map((kb) => ({ ...kb, sources: [...kb.sources] }));
+  const seed = SEED_KNOWLEDGE_BASES.map((kb) => ({ ...kb }));
   const persisted = await listPersistedKnowledgeBases().catch(() => []);
   return [...seed, ...persisted.filter((kb) => kb.id !== "wiki")];
 }
@@ -56,7 +56,8 @@ export async function buildKbIndex(kbId, { force = false, logger, indexPath = nu
   if (spec.id === "wiki") return buildWikiRagIndex({ force, logger, ...(indexPath ? { indexPath } : {}) });
   // Phase5:把 KB 声明的 metadataRules 透传给切分(提取 source/time/fields),temporal/conflict 写进 index 顶层。
   const plan = await buildChunkPlanForSources(spec.sources, { logger, metadataRules: spec.metadataRules });
-  return embedChunkPlanToIndex({ plan, indexPath: indexPath || knowledgeBaseIndexFile(spec.id), force, logger, temporal: spec.temporal === true, conflict: spec.conflict });
+  const target = { plan, indexPath: indexPath || knowledgeBaseIndexFile(spec.id), temporal: spec.temporal === true, conflict: spec.conflict };
+  return spec.lexicalOnly ? writeLexicalOnlyIndex(target) : embedChunkPlanToIndex({ ...target, force, logger });
 }
 
 // 对某 KB 做 hybrid 检索(一条路径,复用 wiki 的检索核心)。
@@ -144,7 +145,8 @@ export async function summarizeKnowledgeBases() {
       kind: spec.kind,
       scope: spec.scope,
       agentId: spec.agentId || null,
-      sources: spec.sources,
+      sources: spec.sources || [],
+      lexicalOnly: spec.lexicalOnly === true,           // 只开词法腿,不建向量
       temporal: spec.temporal === true,                 // Phase5:时态库标记(UI/operator 可见)
       metadataRules: spec.metadataRules || null,         // Phase5:提取规则(管理页编辑用)
       conflict: spec.conflict || null,                   // Phase5 v151:分歧派生配置

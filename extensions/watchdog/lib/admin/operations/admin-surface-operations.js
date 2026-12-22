@@ -55,8 +55,8 @@ import {
   composeGraphGroup,
 } from "./admin-surface-graph-operations.js";
 import { authorSkillSurface } from "../skill-author.js";
-import { buildWikiRagIndex } from "../../knowledge/wiki-rag-store.js";
 import { buildKbIndex } from "../../knowledge/knowledge-base.js";
+import { reindexRunNotes } from "../../knowledge/run-notes.js";
 import {
   addKnowledgeBaseSource,
   removeKnowledgeBaseSource,
@@ -283,9 +283,9 @@ const ADMIN_SURFACE_OPERATION_HANDLERS = Object.freeze({
       runtimeContext,
     }, logger),
   }),
-  // wiki-only RAG 增量 reindex。buildWikiRagIndex 永远返回 {ok:true,...}（degraded
+  // wiki-only RAG 增量 reindex。buildKbIndex("wiki") 永远返回 {ok:true,...}（degraded
   // 时也是 ok:true）—— executor 把 {ok:false} 当失败会回滚，故此处必须保持 ok:true。
-  "apply.wiki_reindex": async ({ payload, logger }) => ({ ...(await buildWikiRagIndex({ force: payload?.force === true, logger })) }),
+  "apply.wiki_reindex": async ({ payload, logger }) => ({ ...(await buildKbIndex("wiki", { force: payload?.force === true, logger })) }),
   // 知识库:加源(自动建索引,库不存在则新建)。addKnowledgeBaseSource 校验失败会 throw（safe
   // surface 无 pre-apply 快照→无回滚副作用,throw 即清晰失败,无状态改动）。buildKbIndex 永 ok:true。
   "apply.knowledge_add": async ({ payload, logger }) => {
@@ -307,6 +307,8 @@ const ADMIN_SURFACE_OPERATION_HANDLERS = Object.freeze({
     const result = await buildKbIndex(normalizeString(payload?.kbId), { force: payload?.force === true, logger });
     return result.ok ? { ok: true, reindexed: true, ...result } : { ok: true, reindexed: false, error: result.error };
   },
+  // 运行账自由文本 → run-notes 词法库:从 records DB 重新导出并建索引,首跑时登记该库。
+  "apply.run_notes_reindex": async ({ logger }) => ({ ok: true, ...(await reindexRunNotes({ logger })) }),
   // 知识库:删源或删整库(destructive,confirmation:explicit)。给 sourcePath→只删该源;
   // 否则删整库。removeKnowledgeBase('wiki') 在注册表层 throw(内置不可删)。
   "apply.knowledge_remove": async ({ payload }) => {
@@ -353,6 +355,7 @@ const ADMIN_SURFACE_OPERATION_HANDLERS = Object.freeze({
     };
     const kb = await configureKnowledgeBase(normalizeString(payload?.kbId), {
       temporal: payload?.temporal,
+      lexicalOnly: payload?.lexicalOnly,
       metadataRules: parseMaybe(payload?.metadataRules),
       conflict: parseMaybe(payload?.conflict),
     });

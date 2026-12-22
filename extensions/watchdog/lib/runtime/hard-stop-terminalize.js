@@ -159,6 +159,8 @@ export async function terminalizeHardStoppedRuntimeSession({
       contract: trackingState?.contract,
       terminalStatus,
       reason: hardStopReason,
+      source: terminalOutcome.source,
+      expectationCheck: terminalOutcome.expectationCheck,
       logger,
     });
 

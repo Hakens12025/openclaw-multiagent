@@ -49,6 +49,36 @@ const SELECT_GLOBAL_RANGE_SQL = `
 `;
 const SELECT_BOOTS_COUNT_SQL = `SELECT COUNT(*) AS c FROM boots`;
 
+// 运行账投影(run-ledger.js)的原料:run 事件全量;证据账按合约单取(走 contractId/sessionKey 索引)。
+// 证据行比事件多一到两个数量级,全表聚合实测是整次查询耗时的大头,所以只按需取,不随投影一起扫。
+const SELECT_LEDGER_EVENTS_SQL = `
+  SELECT id, synthesized, payload FROM records
+  WHERE kind = 'run_event' ORDER BY runId ASC, seq ASC, id ASC
+`;
+// synthesized 取 payload 里的(runtime 合成记账,如文本路协作动作:算协作、不算工具调用),
+// 不取同名列 —— 列还混着测试探针标记。
+const SELECT_CONTRACT_TOOL_STATS_SQL = `
+  SELECT SUM(isCall) AS toolCalls,
+    SUM(isCall AND outcome = 'error') AS toolErrors,
+    SUM(isCall AND outcome = 'refused') AS toolRefusals,
+    SUM(kind = 'collab') AS collabActions
+  FROM (
+    SELECT json_extract(payload, '$.kind') AS kind,
+      json_extract(payload, '$.outcome') AS outcome,
+      COALESCE(json_extract(payload, '$.synthesized'), 0) = 0 AS isCall
+    FROM records
+    WHERE kind = 'trace_event' AND contractId = ?
+      AND name NOT IN ('session_open', 'session_close') AND json_valid(payload)
+  )
+`;
+const SELECT_SESSION_BOUNDS_SQL = `
+  SELECT COUNT(*) AS rowCount, MIN(seq) AS minSeq, MAX(seq) AS maxSeq,
+    MAX(CASE WHEN seq = 0 THEN name END) AS firstName,
+    (SELECT name FROM records WHERE kind = 'trace_event' AND sessionKey = $sessionKey
+      ORDER BY seq DESC LIMIT 1) AS lastName
+  FROM records WHERE kind = 'trace_event' AND sessionKey = $sessionKey
+`;
+
 // dbPath → 只读连接。与写面连接分开缓存:读写打开模式不同,不可混用。
 const readConnections = new Map();
 // 打开失败的路径记一笔,其后直接判缺席(不反复撞同一个坏路径;工具进程短命,无需重试)。
@@ -187,6 +217,37 @@ export function getGlobalRange(dbPath) {
   } catch {
     return null;
   }
+}
+
+// 运行账投影的原料:全部 run 事件,按 (runId, seq) 升序,带 gseq 与 synthesized 列。DB 不可用/查询失败 → null。
+export function tryReadAllRunEventsFromDb(dbPath) {
+  const db = openReadOnlyDatabase(dbPath);
+  if (!db) return null;
+  try {
+    const events = [];
+    for (const row of db.prepare(SELECT_LEDGER_EVENTS_SQL).all()) {
+      try {
+        events.push({ ...JSON.parse(row.payload), gseq: Number(row.id), synthesized: row.synthesized === 1 });
+      } catch {
+        // 坏行跳过(同 parsePayloads 纪律)
+      }
+    }
+    return events;
+  } catch {
+    return null;
+  }
+}
+
+// 证据账取数器:一份合约的工具计数 + 其各会话的首尾边界。DB 不可用 → null。
+export function openContractEvidenceReader(dbPath) {
+  const db = openReadOnlyDatabase(dbPath);
+  if (!db) return null;
+  const toolStats = db.prepare(SELECT_CONTRACT_TOOL_STATS_SQL);
+  const sessionBounds = db.prepare(SELECT_SESSION_BOUNDS_SQL);
+  return ({ contractId, sessionKeys }) => ({
+    tools: toolStats.get(contractId),
+    sessions: sessionKeys.map((sessionKey) => sessionBounds.get({ sessionKey })).filter((bounds) => bounds.rowCount > 0),
+  });
 }
 
 // 合约预算哨兵用(2026-08-26):水位 gseq 之后新建的合约数(DISTINCT contractId,

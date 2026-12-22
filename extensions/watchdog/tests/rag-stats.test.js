@@ -28,6 +28,8 @@ import {
   minimumDetectableEffect,
   requiredPairCount,
   pairedRankReport,
+  classifyEvidence,
+  formatEvidence,
 } from "../lib/knowledge/rag-stats.js";
 import { evaluateWikiRagRecall } from "../lib/knowledge/wiki-rag-eval.js";
 
@@ -342,6 +344,66 @@ test("pairedRankReport:空输入照常返回全零结构", () => {
   assert.equal(rep.wilcoxon.p, 1);
   assert.equal(rep.sign.p, 1);
   assert.equal(rep.mde.mde, null);
+});
+
+// ── ⑨ 证据等级(rag-todo T7:大效应认证;小效应报方向 + MDE + 机制;守卫集不出裁决)──────────
+
+const repeat = (n, pair) => Array.from({ length: n }, () => ({ ...pair }));
+// 大而一致:20 对全部 rank3→rank0,外加 4 对不变。
+const BIG = [...repeat(20, { rankA: 3, rankB: 0 }), ...repeat(4, { rankA: 0, rankB: 0 })];
+// 小效应:3 升 1 降、20 对不变 —— 方向为正,量级低于 MDE。
+const SMALL = [...repeat(3, { rankA: 1, rankB: 0 }), { rankA: 0, rankB: 1 }, ...repeat(20, { rankA: 0, rankB: 0 })];
+
+test("证据等级:效应 ≥ MDE 且主检验显著 → certified", () => {
+  const rep = pairedRankReport(BIG, { samples: 200 });
+  assert.equal(rep.evidence.level, "certified");
+  assert.equal(rep.evidence.direction, "positive");
+  assert.equal(rep.evidence.mechanismRequired, false);
+});
+
+test("证据等级:效应 < MDE → directional,带方向与 MDE,并要求机制论证", () => {
+  const rep = pairedRankReport(SMALL, { samples: 200 });
+  assert.ok(Math.abs(rep.deltaMrr) < rep.mde.mde, "前置:低于 MDE");
+  assert.deepEqual(rep.evidence, {
+    level: "directional", reason: "below_mde", direction: "positive",
+    delta: rep.deltaMrr, mde: rep.mde.mde, p: rep.wilcoxon.p, mechanismRequired: true,
+  });
+  const text = formatEvidence(rep.evidence);
+  assert.match(text, /统计未认证/);
+  assert.match(text, /机制/);
+  assert.match(text, /测不出/);
+});
+
+// 小样本里碰巧显著的小效应最容易是运气(winner's curse):p 单独不构成认证。
+test("证据等级:p 显著但效应 < MDE 仍是 directional;效应 ≥ MDE 但不显著也不认证", () => {
+  const base = { deltaMrr: 0.05, mde: { mde: 0.07 }, wilcoxon: { p: 0.03 }, n: 80 };
+  assert.equal(classifyEvidence(base).level, "directional");
+  const loud = classifyEvidence({ ...base, deltaMrr: -0.2, wilcoxon: { p: 0.2 } });
+  assert.deepEqual([loud.level, loud.reason, loud.direction], ["directional", "not_significant", "negative"]);
+});
+
+// 规则必须复现 rag-todo 已写下的三次人工判级,否则就是另立了一套标准。
+test("证据等级:与 rag-todo 既有判级一致(T3 认证 / T4、T5 方向性)", () => {
+  const level = (deltaMrr, mde, p) => classifyEvidence({ deltaMrr, mde: { mde }, wilcoxon: { p } }).level;
+  assert.equal(level(0.2472, 0.127, 0.0001), "certified", "T3 rerank");
+  assert.equal(level(0.040, 0.105, 0.089), "directional", "T4 IDF(memos)");
+  assert.equal(level(0.037, 0.105, 0.176), "directional", "T5 面包屑 × 同源上限");
+});
+
+test("证据等级:回归守卫集不出裁决,再大的 Δ 也只读作退步信号", () => {
+  const rep = pairedRankReport(BIG, { samples: 200, role: "regression_guard" });
+  assert.equal(rep.evidence.level, "guard_only");
+  assert.match(formatEvidence(rep.evidence), /不作裁决/);
+});
+
+test("证据等级:零差或配对不足 → none", () => {
+  assert.equal(pairedRankReport(repeat(5, { rankA: 0, rankB: 0 }), { samples: 50 }).evidence.level, "none");
+  assert.equal(pairedRankReport([{ rankA: 3, rankB: 0 }], { samples: 50 }).evidence.level, "none");
+  assert.equal(pairedRankReport([], { samples: 50 }).evidence.level, "none");
+});
+
+test("证据等级:未知角色抛错,不静默当尺子用", () => {
+  assert.throws(() => pairedRankReport(BIG, { samples: 50, role: "guard" }), /role/);
 });
 
 // 键名写错必须抛错而不是静默归零 —— 这是对抗审查抓到的缺陷:

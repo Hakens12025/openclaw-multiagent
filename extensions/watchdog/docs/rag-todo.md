@@ -16,42 +16,17 @@ RAG 分三层,三层的正解不同:
 
 ---
 
-## T1|wiki 全量工具化(用户 2026-08-12 拍板)
+## T2|运行时记录库 —— ✅ 已落地为 records.db 的投影(2026-12-22),余一项
 
-所有 agent 角色可用 wiki 工具,内容**全量**给。实施取"按页全文"而非"整库每调":
+**裁决:不建 JSONL 台账。** 原案(2026-08-12)是 `agent_end` 时把各店 join 成一份 append-only JSONL;
+此后记录面收口,records.db 自 v232 起是唯一记账真值,原案点名的来源也已变(evaluation-verdicts 退役,
+session-trace 并入 records)。再落一份「终态汇编」就是第二真值:要么与 records.db 漂移,要么得写对账。
+故 T2 的意图全部以**只读投影**实现,现算不落盘;代价是每次查询要扫一遍 run 事件(合成库 5000 合约约 0.3 s,
+按真实规模复核)。落地内容见「已结案」。
 
-- [ ] `search_knowledge` 对 wiki 命中改返回**整页全文**(现为 500 字摘录)。子块定位、父块返回
-      = 父子分段的小语料退化形态;零重嵌零新索引。memos 维持摘录(单篇最大 55KB,整篇不可行)。
-- [ ] 评估补一个整页直取入口(list + fetch by path),供 agent 已知页名时跳过检索。
-- [x] **A5 已裁决(2026-08-12,72 调用实测)**:fullwiki 引用@1 75.0→83.3(+8.3pp)、kwCov +10.4、
-      零"说不足",但 **n=24 的 MDE=0.33 是效应的 4 倍(测不出)且成本 88×**(46,099 vs 522 tok/次)
-      → **不切,wiki 检索线保留,grounding 维持 top-4**。副产物(有价值的负结果):
-      retrieval12 全面差于 retrieval4(引用命中 66.7 vs 79.2)—— grounding 加宽有害,与扩池实测同构。
-- 依据:wiki 页均 4.2KB/最大 10KB(2026-08-12 实测);chunk 过碎病因是缺语境(独立复现:命题化
-  切分差 15-27%),整页返回直接治;检索本身零 headroom,不值得再动。
-
-## T2|运行时记录库(用户 2026-08-12 拍板;设计定稿见本次会话)
-
-以合约-runID 为键的 append-only JSONL 台账,`agent_end` 终态时刻**一次 join 落盘**
-(真值已在 tracker/artifact-store/session-trace/evaluation-verdicts,台账是汇编不是采集)。
-
-- [ ] **前置(阻塞):与三系统"判决:记"边界协调** —— 并发线刚切除 examiner 面、立 submit_output
-      (cb5679f)。agent 声明字段必须消费 submit_output payload,不另开协议。先对齐再动工。
-- [ ] 记录 schema(带版本号),**每字段标 provenance**:
-      `system`(时间轴/时长分相/唤醒重试中断/超时硬停/provider+fallback/token/工具调用计数/
-      协作动作/交付物清单+expectations diff/E-code/degraded/trace 完整性/合约链/automation 轮次)
-      `agent`(忠实度/质量/假设/阻碍/偏离 —— 经 submit_output)
-      `derived`(时长分位/expectation 匹配率/异常标志)。(原 `reviewer` provenance 依赖的
-      request_review/评审链已整体退役 v225,该类字段取消,现役记账事实见 record-plane records.db。)
-- [ ] 派生健康指标:**agent 自报质量 vs 系统实测的偏差,按 agent 累积**(抓惯性高报)。
-- [ ] 查询面 `inspect.run_ledger`:过滤/排序/聚合(分组、分位数)/**抽样一等公民**(seeded+分层)。
-      几千条 JS 全扫毫秒级,零依赖。
-- [ ] 自由文本字段(自评/反馈/错误信息)注册为普通用户 KB,scope:agent 绑 operator,
-      **只开词法腿**,metadataRules 提 runId/agentId/time,temporal+asOf 点时查询。零新检索机器。
-- [ ] 聚合快照(per-agent/per-week)供 operator 面板;派生可重算,非真值。
-- 判据(为什么不用向量):运行时记录是同表单高重复模板,嵌入空间塌缩(wiki 仅"兄弟 section 相似"
-  dupSlotRate 已 48.8%,此处更甚);operator 查询九成是过滤/聚合/抽样,recall 不是指标,
-  过滤正确性才是,结构化查询天生 100%。
+- [ ] **记录面还没有来源的字段**(投影里没有这些列,不编):token 用量、provider fallback 过程、E-code、
+      检索降级标记、交付物清单(现只有 `collected` 与期望核对数)、automation 轮次。
+      要哪项就在对应生命周期时刻的事件 payload 里加键(范式:`collected` 的 model/provider),投影加一列即可。
 
 ## T3|memos rerank —— ✅ 空间已认证(2026-08-12),待生产化选型
 
@@ -83,18 +58,21 @@ wiki Δ+0.056 p=0.125,MDE 均大于效应;分级降 sd 路线已证伪)。差分
 
 ## T6|结构债(小、明确)
 
-- [ ] wiki 双入口真值分裂:`searchWiki` 直读索引拿不到 spec,per-KB 参数会单入口静默失效。T1/T3 前收敛。
-- [ ] 种子 spec `sources:["wiki"]` 死字段(builder 短路在前),防"统一路径"引爆 chunk id。
 - [ ] 休眠开关 wire-or-delete:`result-diversity.js` 绑 T5 裁决;`rag-graded-eval.js`/`rag-stats.js`
       归评测工具面(尺子,合法保留)。
 - [ ] `mid` 片 12 题(备忘录 41-80)补对抗审查后入集。
+      **阻塞(2026-12-22 核)**:语料 `use guide/` 不在本仓(未入 git),对抗审查没有原文可对;
+      要在持有备忘录原文的机器上做。
 
-## T7|评测规矩修正(2026-08 实测教训成文)
+## 评测规矩(现行,T7 定,2026-12-22 落进代码)
 
-- [ ] wiki 24 例退役为纯回归守卫(gold 覆盖 100%,McNemar 最小 p=0.5,不再当尺子)。
-- [ ] 纪律细化:**大效应照旧认证;小效应(<MDE)测方向 + 报 MDE + 机制论证,标注证据等级** ——
-      否则"先测出 delta 才切"对小效应是永久否决权。
-- [ ] `ghostHitRate` 升级为 wiki 健康度长期监控(人工策展知识会烂:3 周 96%→9 周 72%,外部实测)。
+- **评测集分两种角色**,写在 fixture 的 `role` 字段:`ruler`(memos 84 例)可作 A/B 裁决;
+  `regression_guard`(wiki 24 例)只抓退步 —— gold 覆盖 100%,McNemar 最小 p=0.5,测不出任何改进。
+- **证据分级**由 `rag-stats.classifyEvidence` 判,评测脚本统一用 `formatEvidence` 打印,不各写各的措辞:
+  `certified`(|Δ| ≥ MDE 且主检验显著)/ `directional`(其余有方向的情形:报方向 + MDE,
+  **采纳须附机制论证并原样标注等级**)/ `none` / `guard_only`。p 显著但 |Δ| < MDE 不升格为认证。
+- **ghostHitRate 是健康度监控量,不是门**:看同一评测集上的走势(`inspect.knowledge_health`,
+  `kb-eval.js` 每跑一次记一个点),升高 = 过时页正变得更容易被检回。
 
 ## 已否决(判例,附实测/来源;新提案先对表)
 
@@ -111,3 +89,53 @@ pooling 物理封死)| contextual retrieval(违反本地跑;官方数字无独�
   memos 降级出 grounding | v187/188 sourcePath 统一 | v192 测量基础设施(重放台/统计尺/MDE)
 - 分级相关性路线:**已证伪归档**(降 sd 同时降效应,净变差)—— 标注保留(65 例)供 nDCG 视角,
   但不再作为"解锁 IDF 认证"的路径。
+- **T6 wiki 双入口收敛**(2026-12-22):`searchWiki`/`searchWikiVector` 删除,检索唯一入口
+  `searchKb("wiki")`,建库唯一入口 `buildKbIndex("wiki")`(开机 reindex 与 `apply.wiki_reindex` 都改走它)。
+  证据:`tests/wiki-single-entry.test.js` —— 检索消费者逐个断言 + 源扫描(`lib/knowledge` 之外零直调)。
+- **T6 种子 spec 死字段**(2026-12-22):`sources:["wiki"]` 删除;概览面 `sources` 仍输出数组(wiki 为空)。
+- **T1 wiki 全量工具化**(用户 2026-08-12 拍板;2026-12-22 实施)
+  - `search_knowledge` 对 wiki 命中返回**整页全文**(`content`),多个命中块同属一页只算一条,次序 = 首个命中块的名次;
+    用户库维持 500 字摘录(`excerpt`)。零重嵌、零新索引。归并后页数可少于 topK,**刻意不回填**
+    (加宽有害,见下条 A5 副产物)。索引陈旧(页已删)时退回该块摘录。
+  - 整页直取入口 = 新 FC 工具 `read_wiki`:不带 path 列页,带 path 取整页。越界防护是**白名单精确匹配**
+    (path 只与枚举出的页表做全等比较,从不参与拼路径),整页出口与索引同样脱敏。
+  - 顺带修:planner 的角色白名单漏列知识工具 —— `tools.allow` 点了名却每次被 before_tool_call 拦下,
+    "所有角色可用"此前不成立。
+  - 证据:`tests/wiki-pages.test.js`(`..`/绝对路径/其它盘符/UNC/目录链/反斜杠/NUL 全部取不到)、
+    `tests/knowledge-toolface.test.js`。**待测**:整页返回对答案引用/kwCov 的实际增益需 ollama + 真 agent,
+    本机未测;依据仍是下条的 2026-08-12 数据。
+  - **换机/存量部署需手工**:`openclaw.json`(不进 git)各 agent 的 `tools.allow` 加 `read_wiki`,模板已带。
+- **A5 裁决**(2026-08-12,72 调用实测):fullwiki 引用@1 75.0→83.3(+8.3pp)、kwCov +10.4、
+  零"说不足",但 **n=24 的 MDE=0.33 是效应的 4 倍(测不出)且成本 88×**(46,099 vs 522 tok/次)
+  → **不切,wiki 检索线保留,grounding 维持 top-4**。副产物(有价值的负结果):
+  retrieval12 全面差于 retrieval4(引用命中 66.7 vs 79.2)—— grounding 加宽有害,与扩池实测同构。
+  依据:wiki 页均 4.2KB/最大 10KB(2026-08-12 实测);chunk 过碎病因是缺语境(独立复现:命题化
+  切分差 15-27%),整页返回直接治;检索本身零 headroom,不值得再动。
+- **T7 评测规矩修正**(2026-12-22):规矩正文见上文「评测规矩(现行)」。
+  - wiki 24 例退役为守卫:fixture 声明 `role`,`kb-replay paired`/`kb-rerank-ab`/`kb-longctx-probe` 对它只打印
+    「不作裁决」;召回地板(recall@10≥0.85 / @5≥0.65 / MRR≥0.5)照旧守门。
+  - 证据分级规则复现了本文件既有三次人工判级(T3 认证、T4/T5 方向性),锁在 `tests/rag-stats.test.js`。
+  - `ghostHitRate` 健康度:`lib/knowledge/knowledge-health.js` 由运行历史派生走势(降级 run、标注数不同的 run 不可比,剔除);
+    运行历史改为**每评测集**各保留 100 条(原为全局 100 条,一轮 memos A/B 就能冲掉 wiki 的走势)。
+    wiki 集此前 0 条 ghost 标注 = 监控恒为 null,现标 2 条,依据是被标页页首自述已被取代(测试锁住该依据)。
+  - **待测**:wiki 的 ghostHitRate 首个基线点需 ollama,本机未测(`node scripts/kb-eval.js wiki` 即记点)。
+    2 条标注粒度很粗(一次变动 = 50pp),页面被取代时应随手补标。
+- **T2 运行时记录库**(2026-12-22):裁决与余项见上文 T2。
+  - **前置边界**:自述只走既有 `submit_output`(加可选 quality/fidelity 1-5 分、assumptions/blockers/deviations),
+    不另开协议;只进 `declared` 事件,**不写进 `submittedOutput`**,判定面看不见 —— 系统观察,不听自述。
+    `closed` 事件补 `source` 与期望核对数,「系统实测」这一侧才有数可比。
+  - **投影** `lib/record-plane/run-ledger.js`:一行 = 一个 (runId, contractId),字段表带版本,每字段标
+    `system` / `agent` / `derived`。测试合成的合约整份剔除。
+  - **查询面** `inspect.run_ledger`:过滤 / 排序 / 分组分位数 / 可复现的分层抽样(各层等额,稀有层抽得到,
+    层大小一并返回)。写错字段名、类型一律抛错:这里的指标是过滤正确性,不是召回。
+  - **健康指标** `inspect.run_health`:自评与实测的偏差按 agent 累积。只在平台真的量过的轮次比
+    (期望核对命中率;交付物核对不过 = 0);「有非空产物就算完成」不算测量,没量过报 n=0,不当成零偏差。
+    周快照同函数按 agent × ISO 周现算,不持久化(records.db 只增不删,历史周随时重算得出)。
+  - **自由文本库** `run-notes`:`apply.run_notes_reindex` 导出 → 首跑登记为普通用户库(scope:agent 绑 operator,
+    temporal,metadataRules 提 runId/agentId/time)→ 建索引。新增 KB 参数 `lexicalOnly`(不嵌入、检索不走向量、
+    不算降级),其它库默认关。**不跑就不存在**;跑过之后它会进 operator 的 grounding 预注入(与 wiki 名次交错、
+    分走 top-4 的位置),且内容是各 agent 的自由文本 —— 上线前先看这两点能否接受,不接受就删库只用按 kbId 检索。
+  - 为什么不用向量:运行记录是同表单高重复模板,嵌入空间塌缩(wiki 仅「兄弟 section 相似」dupSlotRate 已 48.8%);
+    提问九成是过滤 / 聚合 / 抽样,结构化查询的过滤正确性由类型保证。
+  - **待测**:真实 agent 会不会填自评、填得准不准,需上线后看 `inspect.run_health` 的 `calibration.selfReported`。
+    旧合约没有 `source` / 自评,相应列为 null。

@@ -337,24 +337,72 @@ export function requiredPairCount(sd, targetDelta, { alpha = 0.05, power = 0.8 }
   return Math.ceil(((zAlpha + zPower) * s / d) ** 2);
 }
 
+// ── 证据等级(rag-todo T7 的评测纪律)────────────────────────────────────────
+
+// 评测集的角色写在 fixture 的 role 字段上:ruler 可作 A/B 裁决;regression_guard 只抓退步
+// (wiki 24 例:gold 覆盖 100%,配对二值检验能给出的最小 p=0.5,已测不出任何改进)。
+const EVAL_SET_ROLES = Object.freeze(["ruler", "regression_guard"]);
+
+// 纪律:大效应(|Δ| ≥ MDE)照旧要主检验显著才算认证;小效应(< MDE)报方向 + MDE + 机制论证,
+// 标注等级后可以采纳 —— 否则「先测出 delta 才切」对小效应是永久否决权。
+// p 显著但 |Δ| < MDE 不升格为认证:低功效下碰巧显著的小效应系统性高估(winner's curse)。
+export function classifyEvidence({ deltaMrr, mde, wilcoxon }, { role = "ruler", alpha = 0.05 } = {}) {
+  if (!EVAL_SET_ROLES.includes(role)) throw new Error(`classifyEvidence: 未知评测集 role ${JSON.stringify(role)}(应为 ${EVAL_SET_ROLES.join(" | ")})`);
+  const base = {
+    direction: deltaMrr > 0 ? "positive" : deltaMrr < 0 ? "negative" : "zero",
+    delta: deltaMrr, mde: mde.mde, p: wilcoxon.p, mechanismRequired: false,
+  };
+  if (role === "regression_guard") return { level: "guard_only", reason: "regression_guard_set", ...base };
+  if (mde.mde == null) return { level: "none", reason: "too_few_pairs", ...base };
+  if (deltaMrr === 0) return { level: "none", reason: "no_difference", ...base };
+  if (Math.abs(deltaMrr) < mde.mde) return { level: "directional", reason: "below_mde", ...base, mechanismRequired: true };
+  if (wilcoxon.p >= alpha) return { level: "directional", reason: "not_significant", ...base, mechanismRequired: true };
+  return { level: "certified", reason: "effect_at_least_mde_and_significant", ...base };
+}
+
+const EVIDENCE_LABELS = Object.freeze({
+  certified: "已认证",
+  directional: "方向性(统计未认证)",
+  none: "无证据",
+  guard_only: "回归守卫集,不作裁决",
+});
+const EVIDENCE_NOTES = Object.freeze({
+  effect_at_least_mde_and_significant: "|Δ| ≥ MDE 且主检验显著",
+  below_mde: "|Δ| < MDE,p 值不显著读作「测不出」而非「没差别」;采纳须附机制论证,并原样标注本等级",
+  not_significant: "|Δ| ≥ MDE 但主检验不显著;采纳须附机制论证,并原样标注本等级",
+  too_few_pairs: "配对不足 2 例",
+  no_difference: "两臂 MRR 相同",
+  regression_guard_set: "Δ 为负是退步信号;Δ 为正不能当改进证据(小样本 + gold 已全覆盖,测不出改进)",
+});
+
+// 评测脚本统一用这一行打印结论等级,措辞不各写各的。
+export function formatEvidence({ level, reason, direction, delta, mde }) {
+  const arrow = direction === "positive" ? "正" : direction === "negative" ? "负" : "零";
+  return `证据等级:${EVIDENCE_LABELS[level]} | 方向 ${arrow}(Δ=${delta.toFixed(4)},MDE=${mde == null ? "n/a" : mde.toFixed(4)})| ${EVIDENCE_NOTES[reason]}`;
+}
+
 // 一次调用产出全套结论。Wilcoxon 与符号检验**一起**返回,报告侧照单全收即可,
-// 从形状上就保证两个检验同时出现,择优挑选的机会不存在。
-export function pairedRankReport(pairs, { alpha = 0.05, power = 0.8, seed = 20260811, samples = 10000, level = 0.95 } = {}) {
+// 从形状上就保证两个检验同时出现,择优挑选的机会不存在。role = 评测集角色,决定 evidence 能否当裁决。
+export function pairedRankReport(pairs, { alpha = 0.05, power = 0.8, seed = 20260811, samples = 10000, level = 0.95, role = "ruler" } = {}) {
   const rows = (Array.isArray(pairs) ? pairs : []).filter((p) => p && typeof p === "object" && p.scored !== false);
   const deltas = pairedRankDeltas(rows);
   const n = rows.length;
   const mrrBefore = n ? rows.reduce((s, p) => s + reciprocalRank(p.rankA), 0) / n : 0;
   const mrrAfter = n ? rows.reduce((s, p) => s + reciprocalRank(p.rankB), 0) / n : 0;
+  const deltaMrr = mrrAfter - mrrBefore; // 与 mean(ΔRR) 恒等(同分母),bootstrap 区间即针对它
+  const wilcoxon = wilcoxonSignedRank(deltas);
+  const mde = minimumDetectableEffect(deltas, { alpha, power });
   return {
     n,
     mrrBefore,
     mrrAfter,
-    deltaMrr: mrrAfter - mrrBefore, // 与 mean(ΔRR) 恒等(同分母),bootstrap 区间即针对它
-    wilcoxon: wilcoxonSignedRank(deltas),
+    deltaMrr,
+    wilcoxon,
     sign: signTest(deltas),
     effect: pairedEffectSize(deltas),
     ci: bootstrapMeanCI(deltas, { seed, samples, level }),
-    mde: minimumDetectableEffect(deltas, { alpha, power }),
+    mde,
+    evidence: classifyEvidence({ deltaMrr, mde, wilcoxon }, { role, alpha }),
     deltas,
   };
 }

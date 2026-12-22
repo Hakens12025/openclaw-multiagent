@@ -27,7 +27,6 @@ test("注册表:内置种子库 wiki(global)", async () => {
   assert.ok(wiki, "应有内置 wiki 库");
   assert.equal(wiki.scope, "global");
   assert.equal(wiki.kind, "builtin");
-  assert.ok(wiki.sources.includes("wiki"));
 });
 
 test("getKnowledgeBaseSpec:命中 / 未知→null", async () => {

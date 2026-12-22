@@ -18,6 +18,7 @@ import { dirname, join } from "node:path";
 import { saveKnowledgeEvalSet } from "../lib/knowledge/knowledge-eval-registry.js";
 import { runKnowledgeEval, listKnowledgeEvalRuns } from "../lib/knowledge/knowledge-eval-runner.js";
 import { diffRecallRanks } from "../lib/knowledge/wiki-rag-eval.js";
+import { deriveGhostHealth } from "../lib/knowledge/knowledge-health.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const kbId = process.argv[2];
@@ -52,6 +53,9 @@ console.log(`recall@1 ${(s.recallAt[1] * 100).toFixed(1)}  @3 ${(s.recallAt[3] *
 console.log(`ghostHitRate ${s.ghostHitRate ?? "n/a"} (${s.ghostEvaluated} 例, 越低越好) | keywordCoverage ${s.keywordCoverage ?? "n/a"}`);
 console.log(`total ${s.total} | 计分 ${s.evaluated} | 弃权 ${s.abstained} | 未命中 ${s.missCount}${s.degraded ? " | ⚠ degraded" : ""}`);
 console.log("byCategory:", JSON.stringify(s.byCategory));
+if (fx.role === "regression_guard") console.log("本集是回归守卫:只抓退步,数字变好不能当改进证据(rag-todo T7)");
+const [health] = deriveGhostHealth(await listKnowledgeEvalRuns({ kbId, evalSetId, limit: Infinity }));
+if (health) console.log(`健康度走势 ${health.status}: 基线 ${health.baseline ?? "n/a"} → 最新 ${health.latest ?? "n/a"} (${health.points.length} 个可比点)`);
 
 if (prev) {
   const d = diffRecallRanks(prev.perCase, s.perCase);

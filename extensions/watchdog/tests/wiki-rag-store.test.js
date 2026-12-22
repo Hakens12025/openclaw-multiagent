@@ -6,7 +6,7 @@ import {
   loadWikiRagIndex,
   searchWikiRag,
 } from "../lib/knowledge/wiki-rag-store.js";
-import { searchWiki } from "../lib/knowledge/wiki-rag-search.js";
+import { searchKb } from "../lib/knowledge/knowledge-base.js";
 import { embedText } from "../lib/knowledge/wiki-rag-embed.js";
 
 // These tests exercise the real wiki/ corpus + the local ollama embeddings.
@@ -54,10 +54,10 @@ test("loaded index records carry vector + sourcePath + hash", async (t) => {
   assert.ok(Array.isArray(sample.vector) && sample.vector.length > 0);
 });
 
-test("searchWiki('operator 控制面 designer') surfaces operator wiki chunk", { timeout: 90000 }, async (t) => {
+test("searchKb('wiki', 'operator 控制面 designer') surfaces operator wiki chunk", { timeout: 90000 }, async (t) => {
   if (!ollamaUp) return t.skip("ollama unavailable");
   await buildWikiRagIndex({ force: true });
-  const out = await searchWiki("operator 控制面 designer", { topK: 5 });
+  const out = await searchKb("wiki", "operator 控制面 designer", { topK: 5 });
   assert.equal(out.ok, true);
   assert.ok(out.results.length > 0, "expected results");
   const hasOperator = out.results.some((r) => String(r.sourcePath || "").includes("operator"));

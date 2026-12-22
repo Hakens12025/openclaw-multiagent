@@ -1,4 +1,5 @@
-// lib/knowledge/wiki-rag-search.js — operator-facing wiki-RAG query entry.
+// lib/knowledge/wiki-rag-search.js — hybrid 检索核心(无库绑定:吃一个已加载的索引)。
+// 按库检索的唯一入口是 knowledge-base.searchKb(wiki 也不例外),per-KB 参数在那里生效。
 //
 // 默认 HYBRID:词法(BM25-lite,不需 ollama)+ 向量(cosine,需 ollama)经 RRF 融合。
 // NEVER throws:索引缺失/空 → { ok:false, degraded:true, results:[] }；embed 不可用 → 退化成
@@ -6,7 +7,7 @@
 // 与纯向量一致(score 改为 RRF 融合分),下游 mapper 不受影响。
 
 import { embedText, resolveWikiRagEmbedConfig } from "./wiki-rag-embed.js";
-import { loadWikiRagIndex, searchWikiRag, searchWikiRagLexical } from "./wiki-rag-store.js";
+import { searchWikiRag, searchWikiRagLexical } from "./wiki-rag-store.js";
 import { rerankResults, resolveWikiRagRerankConfig } from "./wiki-rag-rerank.js";
 import { resolveWikiRagLexicalConfig } from "./wiki-rag-lexical.js";
 
@@ -129,7 +130,7 @@ export function deriveConflictHints(results, conflictConfig) {
 }
 
 // hybrid 检索的「无库绑定」核心:对一个**已加载的索引**做 查询改写 → 词法 + 向量 → RRF。
-// searchWiki(wiki 索引)与 knowledge-base.searchKb(任意 KB 索引)共用此函数(一条路径,不重造)。
+// 生产调用方只有 knowledge-base.searchKb(任意 KB,含 wiki);评测脚本直接喂影子索引。
 // Phase5 v151:asOf=点时过滤(丢 meta.time>asOf,防未来泄漏;无 time 保留);index.temporal+index.conflict
 // → 在 wide 融合集上派生 conflictHints(不挤占 topK)。非时态库/无 asOf → 行为同旧。
 export async function hybridSearchOverIndex(queryText, index, { topK = 5, asOf = null, embedModel = null, rerank = null, lexicalScoring = null } = {}) {
@@ -153,17 +154,20 @@ export async function hybridSearchOverIndex(queryText, index, { topK = 5, asOf =
 
   let vector = [];
   let degraded = false;
-  try {
-    const cfg = await resolveWikiRagEmbedConfig();
-    // embedModel override(A/B 评测:查询须与索引同模型,否则向量不可比);默认走配置。
-    const queryEmbedding = await embedText(q, { model: embedModel || cfg.model, baseUrl: cfg.baseUrl });
-    vector = await searchWikiRag(queryEmbedding, { topK: wide, index: scopedIndex });
-  } catch {
-    degraded = true; // embed 不可用 → 退化成词法-only(仍有结果)
+  // index.lexicalOnly:该库按设计没有向量腿(KB spec 的 lexicalOnly),不碰 embed,也不算降级。
+  if (!index.lexicalOnly) {
+    try {
+      const cfg = await resolveWikiRagEmbedConfig();
+      // embedModel override(A/B 评测:查询须与索引同模型,否则向量不可比);默认走配置。
+      const queryEmbedding = await embedText(q, { model: embedModel || cfg.model, baseUrl: cfg.baseUrl });
+      vector = await searchWikiRag(queryEmbedding, { topK: wide, index: scopedIndex });
+    } catch {
+      degraded = true; // embed 不可用 → 退化成词法-only(仍有结果)
+    }
   }
 
   if (vector.length === 0 && lexical.length === 0) {
-    return { ok: false, degraded: true, results: [] };
+    return index.lexicalOnly ? { ok: true, degraded: false, results: [] } : { ok: false, degraded: true, results: [] };
   }
   const fused = rrfFuse([vector, lexical], { topK: wide }); // wide 供分歧 + rerank;results 仍切 topK
   const cap = Math.max(1, Number(topK) || 5);
@@ -188,36 +192,4 @@ export async function hybridSearchOverIndex(queryText, index, { topK = 5, asOf =
     if (conflictHints.length) out.conflictHints = conflictHints;
   }
   return out;
-}
-
-export async function searchWiki(queryText, { topK = 5 } = {}) {
-  let index;
-  try {
-    index = await loadWikiRagIndex();
-  } catch {
-    return { ok: false, degraded: true, results: [] };
-  }
-  return hybridSearchOverIndex(queryText, index, { topK });
-}
-
-// 纯向量检索(对比/回退用;recall 评测对比 hybrid vs vector 的 delta)。
-export async function searchWikiVector(queryText, { topK = 5 } = {}) {
-  const text = String(queryText || "").trim();
-  if (!text) return { ok: false, degraded: true, results: [] };
-  let index;
-  try {
-    index = await loadWikiRagIndex();
-  } catch {
-    return { ok: false, degraded: true, results: [] };
-  }
-  if (!index || !Array.isArray(index.chunks) || index.chunks.length === 0) {
-    return { ok: false, degraded: true, results: [] };
-  }
-  try {
-    const { model, baseUrl } = await resolveWikiRagEmbedConfig();
-    const queryEmbedding = await embedText(text, { model, baseUrl });
-    return { ok: true, results: await searchWikiRag(queryEmbedding, { topK, index }) };
-  } catch {
-    return { ok: false, degraded: true, results: [] };
-  }
 }

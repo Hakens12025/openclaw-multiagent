@@ -21,9 +21,11 @@ import { dirname, join } from "node:path";
 import { loadKnowledgeBaseIndex } from "../lib/knowledge/knowledge-base.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+// role(rag-todo T7):ruler=可作 A/B 裁决;regression_guard=只抓退步。wiki 24 例 gold 覆盖 100%,
+// McNemar 最小 p=0.5,已测不出任何改进,退役为守卫。
 const FIXTURES = [
-  { file: "wiki-rag-eval-set.json", kbId: "wiki" },
-  { file: "memos-rag-eval-set.json", kbId: "memos" },
+  { file: "wiki-rag-eval-set.json", kbId: "wiki", role: "regression_guard" },
+  { file: "memos-rag-eval-set.json", kbId: "memos", role: "ruler" },
 ];
 
 async function loadFixture(name) {
@@ -43,7 +45,11 @@ async function loadIndexPaths(kbId) {
   }
 }
 
-for (const { file, kbId } of FIXTURES) {
+for (const { file, kbId, role } of FIXTURES) {
+  test(`${file}: 声明了评测角色 ${role}`, async () => {
+    assert.equal((await loadFixture(file)).role, role);
+  });
+
   test(`${file}: 期望路径在索引中真实存在`, async (t) => {
     const fx = await loadFixture(file);
     const known = await loadIndexPaths(kbId);
@@ -84,3 +90,18 @@ for (const { file, kbId } of FIXTURES) {
     }
   });
 }
+
+// ghostHitRate 是 wiki 健康度的长期监控量(T7),标注为空时它恒为 null = 监控没接上。
+// 标注的依据必须写在页面自己身上:被标成 ghost 的页,页首引用块要写明已被取代/退役。
+test("wiki 守卫集带 ghost 标注,且每个 ghost 页的页首自述已被取代", async () => {
+  const fx = await loadFixture("wiki-rag-eval-set.json");
+  const annotated = fx.cases.filter((c) => (c.ghostSourcePaths || []).length > 0);
+  assert.ok(annotated.length > 0);
+  for (const c of annotated) {
+    for (const ghost of c.ghostSourcePaths) {
+      const page = await readFile(join(HERE, "..", "..", "..", ...ghost.split("/")), "utf8");
+      const banner = page.split(/^## /m)[0].split("\n").filter((line) => line.startsWith(">")).join("\n");
+      assert.match(banner, /取代|SUPERSEDED|退役/, `${ghost} 页首没有被取代的自述,不能当 ghost`);
+    }
+  }
+});

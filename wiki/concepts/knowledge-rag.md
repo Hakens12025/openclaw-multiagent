@@ -4,7 +4,7 @@
 
 ## 是什么
 
-一条 hybrid 检索路径,服务多个知识库(KB)。核心在 `lib/operator/wiki-rag-*.js` + `knowledge-base*.js`:
+一条 hybrid 检索路径,服务多个知识库(KB)。核心在 `lib/knowledge/`(`wiki-rag-*.js` + `knowledge-base*.js`),所有库(含 wiki)检索只走 `searchKb`、建库只走 `buildKbIndex`:
 
 - **切分 + 索引** (`wiki-rag-store.js`):markdown 按 heading 结构化切块(`markdown-sections.js` 共享切分器,词法与向量同源),每 chunk sha256 增量复用(改一处只重嵌改动块)。flat-JSON 向量库,纯 JS cosine(0 外部依赖)。
 - **hybrid 检索** (`wiki-rag-search.js` `hybridSearchOverIndex`):查询改写(`rewriteQuery`,0-LLM 剥填充词)→ 词法 BM25-lite(CJK bigram + ASCII 整词,不需 ollama)+ 向量 cosine(需 ollama)→ **RRF 融合**(只用名次,量纲无关)→ 可选 LLM rerank → 可选跨源分歧派生。NEVER throws:embed 挂 → 退化词法-only。
@@ -13,11 +13,18 @@
 - **时序元数据(Phase5)**:每 chunk 可挂 `{source, time, fields}`(`extractFrontMatter` 从 front-matter 提,**不改 `stripMarkdownNoise`** 以保 hash 不变)。**通用机**:核心只认三个通用槽,金融 schema(issuer/target_price)只活在 KB 的 `metadataRules` 配置=数据非代码。
 - **分歧派生** (`deriveConflictHints`):query-time 派生(召回集涌现属性,非 index 预存),同源 time 取最新(supersession)、跨源算离散度(cv/stdev),**呈现分布不塌缩成赢家**。
 - **评测** (`wiki-rag-eval.js`):recall@k/MRR(检索对了)+ ghostHitRate(幽灵结论)+ faithfulness/context-precision(用对了,LLM-as-judge `wiki-rag-judge.js`)。per-KB 评测集 + runner(`knowledge-eval-*.js`)。
+- **词法-only 库**(KB 参数 `lexicalOnly`):不嵌入、不走向量腿、不算降级,给高重复模板文本用(运行账自由文本库 `run-notes`,见 [记录面](record-plane.md))。
+- **健康度** (`knowledge-health.js`,`inspect.knowledge_health`):ghostHitRate 在同一评测集上的走势。单次数值没有好坏刻度,升高 = 过时页正变得更容易被检回;是监控量,不是门。
+- **FC 工具面** (`knowledge-toolface.js`):tool loop 里的 agent 自己决定查不查。`search_knowledge` 对 wiki 命中给**整页**(子块定位、父块返回),其它库给摘录;`read_wiki` 不带路径给页表、带路径给全文,路径须与页表逐字相等,从不拿输入去拼文件路径。
 - **per-agent 消费** (`searchAgentKnowledge`):按 scope/agentId 聚合绑定库 ∪(可选)global,round-robin 名次交错(score 跨库不可比不强排)。
 
 ## 为什么存在
 
 operator/agent 的「接地」需要把外部记忆按需调进上下文,而上下文有限。RAG 是对外部记忆做注意力:embedding 同源 transformer,cosine ↔ 内部 QK 相似度。**与 skill 的区别**:skill=名寻址、确定、整单元、规范性;RAG=内容寻址、概率、片段、描述性(见 [Skill 边界](skill-boundary.md))。RAG 工程的核心是缩小「embedding 近 → 真正需要」的 proxy gap:hybrid 补独特词、rerank 重判、查询改写、时序元数据补「索引陈旧/冲突」这一前沿盲区(三大评测框架 RAGAS/DeepEval/TruLens 共同看不见的)。
+
+## 评测怎么下结论
+
+评测集分两种角色(fixture 的 `role`):**尺子**(memos 84 例)可作 A/B 裁决;**回归守卫**(wiki 24 例)只抓退步,它的 gold 已全覆盖,测不出改进。证据分级由 `rag-stats.classifyEvidence` 判:|Δ| ≥ MDE 且显著才算**认证**;更小的效应报方向 + MDE + 机制论证,标注「方向性」后可以采纳。只认显著性等于对小效应永久否决;只看 p 值又会把小样本里的运气当成效果。
 
 ## 和谁交互
 
@@ -39,6 +46,8 @@ operator/agent 的「接地」需要把外部记忆按需调进上下文,而上�
 - v156: faithfulness/context-precision 生成侧评测(LLM-as-judge)+ 接进 runner。
 - v158: **embed 升级 nomic→qwen3-embedding:0.6b**(A/B +37.5pp recall@1)。
 - v162: LLM-as-reranker(默认关,质量 +16.7pp recall@1 但 ~60s/query 延迟劝退默认开)。
+
+- 2026-12-22: 双入口收敛(wiki 也走 `searchKb`/`buildKbIndex`)+ wiki 整页返回与 `read_wiki` + 证据分级与守卫集退役 + ghostHitRate 健康度走势 + `lexicalOnly` 库。裁决与待测项见 `extensions/watchdog/docs/rag-todo.md`。
 
 源: 备忘录122(高星 AgentRAG 调研三档落地)/ 备忘录123(三计划真值层协调,knowledge≠真值)。
 

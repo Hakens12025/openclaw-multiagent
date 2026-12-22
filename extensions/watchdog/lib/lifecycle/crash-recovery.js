@@ -198,6 +198,7 @@ export async function handleCrashRecovery({
       contract: contractSnapshot || trackingState?.contract,
       terminalStatus: CONTRACT_STATUS.ABANDONED,
       reason: String(reason).slice(0, 200),
+      source: terminalOutcome.source,
       logger,
     });
     qqTypingStop(trackingState?.contract?.id);
@@ -336,6 +337,7 @@ export async function recoverOrphanedContracts({ api, logger }) {
             contract: mutation.contract || c,
             terminalStatus: CONTRACT_STATUS.FAILED,
             reason: "gateway_restart",
+            source: "runtime_recovery",
             logger,
           });
           try {

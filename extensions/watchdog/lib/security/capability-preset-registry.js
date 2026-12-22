@@ -20,7 +20,10 @@ const TOOL_RESTRICTIONS = Object.freeze({
   // 没有列目录的手段,只能猜文件名(日志里连着四次 ENOENT,还有一次拿 read 去读
   // 目录得到 EISDIR)。
   [AGENT_ROLE.PLANNER]: Object.freeze({
-    allowedTools: Object.freeze(["read", "Read", "write", "Write", "ls", "grep"]),
+    // search_knowledge/read_wiki 是只读的平台知识族,所有角色可用(rag-todo T1);此前本表漏列,
+    // planner 在 tools.allow 里点了名却被 2a 拦下。与 listKnowledgeToolNames 的同步由
+    // tests/wiki-pages.test.js 锁住。
+    allowedTools: Object.freeze(["read", "Read", "write", "Write", "ls", "grep", "search_knowledge", "read_wiki"]),
     // workspace(2026-08-26 用户裁决 inbox→workspace):planner 可读自己整个工作区
     // (含 inbox/ + outbox/ + upstream 链目标 + 自己落的文件),但读不到工作区外的系统面
     // (openclaw.json 密钥、别的 agent)。executor(worker)照旧无限制、需读目标代码库,不动。

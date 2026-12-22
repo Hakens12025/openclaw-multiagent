@@ -41,7 +41,7 @@ import { searchWikiRagLexical } from "../lib/knowledge/wiki-rag-store.js";
 import { rrfFuse } from "../lib/knowledge/wiki-rag-search.js";
 import { rerankResults, resolveWikiRagRerankConfig } from "../lib/knowledge/wiki-rag-rerank.js";
 import { ollamaChatJson } from "../lib/knowledge/wiki-rag-judge.js";
-import { pairedRankReport, reciprocalRank } from "../lib/knowledge/rag-stats.js";
+import { formatEvidence, pairedRankReport, reciprocalRank } from "../lib/knowledge/rag-stats.js";
 
 // ── 纯函数(tests/kb-rerank-ab-units.test.js 覆盖,硬编码期望)──────────────────
 
@@ -100,10 +100,11 @@ function printReport(fx, state, topK) {
   console.log(`# ${state.kbId} | rerank A/B 报告${partial} | 完成 ${records.length} 题(计分 ${scoredRecs.length})| wide ${state.fingerprint.wide} → top-${topK} | 模型 ${state.fingerprint.model}`);
   console.log(`基线   r@1 ${rAt("baseRank", 1)}  @3 ${rAt("baseRank", 3)}  @5 ${rAt("baseRank", 5)}  @${topK} ${rAt("baseRank", topK)}  MRR ${mrrOf("baseRank").toFixed(4)}`);
   console.log(`rerank r@1 ${rAt("rerankRank", 1)}  @3 ${rAt("rerankRank", 3)}  @5 ${rAt("rerankRank", 5)}  @${topK} ${rAt("rerankRank", topK)}  MRR ${mrrOf("rerankRank").toFixed(4)}`);
-  const rep = pairedRankReport(records.map((r) => ({ rankA: r.baseRank, rankB: r.rerankRank, scored: r.scored })));
+  const rep = pairedRankReport(records.map((r) => ({ rankA: r.baseRank, rankB: r.rerankRank, scored: r.scored })), { role: fx.role });
   console.log(`MRR ${rep.mrrBefore.toFixed(4)} → ${rep.mrrAfter.toFixed(4)} (Δ${rep.deltaMrr >= 0 ? "+" : ""}${rep.deltaMrr.toFixed(4)})  n=${rep.n}`);
   console.log(`  Wilcoxon(ΔRR) p=${rep.wilcoxon.p.toFixed(4)} [${rep.wilcoxon.method}]  |  符号检验 p=${rep.sign.p.toFixed(4)}  |  rank-biserial=${rep.effect.rankBiserial.toFixed(3)}`);
   console.log(`  ΔMRR 95%CI [${rep.ci.lower.toFixed(4)}, ${rep.ci.upper.toFixed(4)}]  |  MDE=${rep.mde.mde == null ? "n/a" : rep.mde.mde.toFixed(4)}`);
+  console.log(`  ${formatEvidence(rep.evidence)}`);
   const rs = rescueSummary(records);
   console.log(`池内救回(rerank 空间的直接兑现):人口 ${rs.poolOnly} 题(gold 在池内、基线 top-${topK} 之外)`);
   console.log(`  rescued ${rs.rescued}${rs.rescueRate == null ? "" : `(兑现率 ${(rs.rescueRate * 100).toFixed(1)}%)`} | unrescued ${rs.unrescued} | lost ${rs.lost}(基线在、rerank 后掉出)| held ${rs.held} | out-of-pool ${rs.outOfPool}`);

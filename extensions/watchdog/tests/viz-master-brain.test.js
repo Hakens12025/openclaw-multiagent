@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import * as realPlanner from "../lib/llm/llm-planner.js";
 import * as realCapability from "../lib/management/capability-registry.js";
 import * as realChartRegistry from "../lib/control-plane/chart-registry.js";
-import * as realWikiSearch from "../lib/knowledge/wiki-rag-search.js";
+import * as realKnowledgeBase from "../lib/knowledge/knowledge-base.js";
 
 // A config with one openai-completions provider so resolveOperatorBrainModel resolves baseUrl+apiKey
 // (so the brain reaches the planner mock instead of throwing "provider is not ready").
@@ -58,11 +58,11 @@ mock.module("../lib/control-plane/chart-registry.js", {
   },
 });
 
-// searchWiki never throws in production (degraded → empty); keep it empty + offline here.
-mock.module("../lib/knowledge/wiki-rag-search.js", {
+// searchAgentKnowledge never throws in production (degraded → empty); keep it empty + offline here.
+mock.module("../lib/knowledge/knowledge-base.js", {
   namedExports: {
-    ...realWikiSearch,
-    searchWiki: async () => ({ results: [] }),
+    ...realKnowledgeBase,
+    searchAgentKnowledge: async () => ({ results: [] }),
   },
 });
 

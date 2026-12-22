@@ -137,6 +137,12 @@ export const KNOWLEDGE_INPUT_FIELDS = Object.freeze({
       description: "true=时态库(提取 source/time/fields,后续启用时序/分歧);默认 false。",
     },
     {
+      key: "lexicalOnly",
+      label: "LEXICAL ONLY",
+      type: "boolean",
+      description: "true=只开词法腿(不嵌入,不依赖 ollama),适合高重复模板文本;默认 false。",
+    },
+    {
       key: "metadataRules",
       label: "METADATA RULES (JSON)",
       type: "textarea",

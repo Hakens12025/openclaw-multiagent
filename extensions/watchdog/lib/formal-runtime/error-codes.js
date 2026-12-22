@@ -90,7 +90,7 @@ export const ERROR_CODES = Object.freeze({
 
   // ── knowledge / RAG ─────────────────────────────────────────────────────────
   "E-KNOWLEDGE-001": entry("knowledge", "wiki knowledge base missing or empty", "inspect.knowledge_bases (lib/knowledge/knowledge-base.js) must list the wiki KB with chunks>0; registry file control-plane/knowledge-bases.json; rebuild via apply.wiki_reindex"),
-  "E-KNOWLEDGE-002": entry("knowledge", "search degraded although embeddings should be available", "searchWiki sets degraded when embed fails (hybrid → lexical-only); check ollama at localhost:11434 with model nomic-embed-text"),
+  "E-KNOWLEDGE-002": entry("knowledge", "search degraded although embeddings should be available", "searchKb sets degraded when embed fails (hybrid → lexical-only); check ollama at localhost:11434 with model nomic-embed-text"),
   "E-KNOWLEDGE-003": entry("knowledge", "known-good query returned zero results", "even with embeddings down the lexical BM25-lite fallback must return results (v142); probe inspect.knowledge_search?query=...; if empty the KB index is broken — reindex"),
   "E-KNOWLEDGE-004": entry("knowledge", "recall floor breached", "evaluateWikiRagRecall over tests/fixtures/wiki-rag-eval-set.json (24 cases); floors recall@10>=0.85 @5>=0.65 MRR>=0.5 (tests/wiki-rag-recall.test.js); a breach usually means a chunking/index change"),
   "E-KNOWLEDGE-005": entry("knowledge", "knowledge eval run not persisted", "POST /watchdog/knowledge/eval-run must append to control-plane/knowledge-eval-runs.json and appear in inspect.knowledge_eval_runs"),
