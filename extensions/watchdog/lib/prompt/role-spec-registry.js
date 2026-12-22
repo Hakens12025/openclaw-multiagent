@@ -107,7 +107,7 @@ const ROLE_SPECS = Object.freeze({
 });
 
 function readRoleSpec(role) {
-  return ROLE_SPECS[role] || ROLE_SPECS[AGENT_ROLE.AGENT];
+  return Object.hasOwn(ROLE_SPECS, role) ? ROLE_SPECS[role] : ROLE_SPECS[AGENT_ROLE.AGENT];
 }
 
 export function getRoleSummary(role) {

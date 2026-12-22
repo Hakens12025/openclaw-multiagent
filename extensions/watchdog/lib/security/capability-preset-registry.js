@@ -71,8 +71,9 @@ const CAPABILITY_PRESETS = Object.freeze({
   }),
 });
 
+// Object.hasOwn:role 是配置里的自由字符串,"constructor" / "__proto__" 直接下标会取到原型成员。
 function readCapabilityPreset(role) {
-  return CAPABILITY_PRESETS[role] || CAPABILITY_PRESETS[AGENT_ROLE.AGENT];
+  return Object.hasOwn(CAPABILITY_PRESETS, role) ? CAPABILITY_PRESETS[role] : CAPABILITY_PRESETS[AGENT_ROLE.AGENT];
 }
 
 export function getCapabilityPreset(role) {
@@ -86,7 +87,7 @@ export function getCapabilityPreset(role) {
 }
 
 export function getToolRestrictions(role) {
-  return TOOL_RESTRICTIONS[role] || null;
+  return Object.hasOwn(TOOL_RESTRICTIONS, role) ? TOOL_RESTRICTIONS[role] : null;
 }
 
 export function getCapabilityDirectoryOrder(role) {
