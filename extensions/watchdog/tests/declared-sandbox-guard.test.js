@@ -185,6 +185,40 @@ test("guard.scope:域外写必拦,域内写放行", async () => {
   assert.equal(allowed?.block, undefined);
 });
 
+// root 是 agent 自己工作区里的子目录:同级的 <root>-evil 与 <root>/.. 仍在工作区内,
+// 跨工作区守卫不管它们,拦下来的只能是 guard.scope。
+test("guard.scope:与 root 只是前缀相同、或经 .. 出 root 的目标必拦(文件工具与 exec/Bash,经真实钩子)", async () => {
+  const ws = makeTempDir("sandbox-sibling-");
+  const root = join(ws, "sandbox");
+  const secondRoot = join(ws, "shared");
+  const agentId = "worker-sandbox-sibling";
+  registerExecutor(agentId, ws);
+  const sessionKey = seedContractSession(agentId, ws, {
+    harness: { moduleConfig: { "guard.scope": { allowedWorkspaceRoots: [root, secondRoot] } } },
+  });
+  const handler = hook();
+  const call = (toolName, target) => handler(
+    {
+      toolName,
+      params: /^(exec|Bash)$/.test(toolName)
+        ? { command: `${target} --flag` }
+        : { file_path: target, content: "x" },
+    },
+    { agentId, sessionKey },
+  );
+
+  for (const toolName of ["write", "Write", "edit", "Edit", "exec", "Bash"]) {
+    for (const inside of [join(root, "sub", "a.txt"), join(secondRoot, "a.txt")]) {
+      assert.equal((await call(toolName, inside))?.block, undefined, `${toolName} ${inside}`);
+    }
+    for (const outside of [`${root}-evil/a.txt`, `${root}/../a.txt`, `${root}/sub/../../a.txt`, join(ws, "a.txt")]) {
+      const verdict = await call(toolName, outside);
+      assert.equal(verdict?.block, true, `${toolName} ${outside}`);
+      assert.match(verdict.blockReason, /沙箱边界/u, `${toolName} ${outside}`);
+    }
+  }
+});
+
 test("moduleConfig 缺席或形状异常时两道门都不激活(直读配置面,行为等价)", async () => {
   const ws = makeTempDir("sandbox-inactive-");
   const agentId = "worker-sandbox-inactive";

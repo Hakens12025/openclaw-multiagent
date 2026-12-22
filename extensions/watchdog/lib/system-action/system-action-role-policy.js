@@ -48,7 +48,7 @@ export function isExposedCollabToolForRole(role, toolName) {
 export function resolveDisallowedActionReason(role, actionType) {
   const normalizedRole = normalizeRole(role);
   const normalizedActionType = normalizeActionType(actionType);
-  if (!ROLE_ACTION_MATRIX[normalizedRole]) {
+  if (!Object.hasOwn(ROLE_ACTION_MATRIX, normalizedRole)) {
     return `role not registered in system-action policy: ${normalizedRole || "<empty>"}`;
   }
   const allowed = ROLE_ACTION_MATRIX[normalizedRole];

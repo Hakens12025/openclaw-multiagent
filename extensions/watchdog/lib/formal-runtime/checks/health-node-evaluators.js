@@ -183,7 +183,7 @@ export function evaluateCollabToolMounting({ agents, requiredByRole }) {
   const problems = [];
   let covered = 0;
   for (const agent of Array.isArray(agents) ? agents : []) {
-    const required = requiredByRole?.[agent?.role] || [];
+    const required = Object.hasOwn(requiredByRole || {}, agent?.role) ? requiredByRole[agent.role] : [];
     if (required.length === 0) continue;
     const named = new Set([
       ...readTopLevelTools(agent),

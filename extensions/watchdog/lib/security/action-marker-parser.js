@@ -13,9 +13,10 @@
  *                              path -> identical downstream intent, one truth.
  *
  * Provenance guard (injection hardening, OWASP LLM01):
- *   - Markers inside a Markdown blockquote (`>`) or inside any non-`action`
- *     code fence are ignored: echoed/quoted user content cannot trigger an
- *     action just by containing the marker bytes.
+ *   - A text marker must start its own line, optionally behind list / heading /
+ *     bold markup. Anywhere else (blockquote, inline code, mid-sentence quote,
+ *     indented code) or inside any non-`action` code fence it is quoted content
+ *     and is ignored: containing the marker bytes is not enough.
  *   - When the runtime supplies a per-session `sessionNonce`, every marker MUST
  *     present it (text: [ACTION:<nonce>]; structured/JSON: "provenance":"<nonce>")
  *     or it is rejected. The nonce lives only in the agent's system prompt, so
@@ -27,18 +28,14 @@
 import { normalizeString } from "../core/normalize.js";
 import { INTENT_TYPES, normalizeSystemIntent } from "../protocol/protocol-primitives.js";
 
-// FIX(B7-structured-dispatch): text markers can carry a provenance nonce via an
-// optional [ACTION:<nonce>] tag -> stays backward-compatible with bare [ACTION].
-const ACTION_MARKER_RE = /\[ACTION(?::([A-Za-z0-9_-]+))?\]\s+(.+)/i;
+// 文本标记,可带 [ACTION:<nonce>]。教给 agent 的写法是"另起一行",所以只认行首:
+// 前面至多三格缩进(四格起是缩进代码),或列表记号,再加可选的标题 / 加粗记号。
+const ACTION_MARKER_RE = /^(?:[^\S\t]{0,3}|\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)+)(?:#{1,6}\s+)?(?:\*\*|__)?\[ACTION(?::([A-Za-z0-9_-]+))?\]\s+(.+)/i;
 
-// FIX(B7-structured-dispatch): whole-line fence toggle; info string "action"
-// selects the structured JSON channel, every other fence is opaque code whose
-// inner lines are NOT scanned for markers (injection guard).
-const FENCE_LINE_RE = /^\s*```+\s*([A-Za-z0-9_-]*)\s*$/;
-
-// FIX(B7-structured-dispatch): a blockquoted marker is quoted/echoed content,
-// never the agent's own top-level directive -> ignore.
-const BLOCKQUOTE_RE = /^\s*>/;
+// 围栏行(按 CommonMark):三个以上 ` 或 ~,后面的 info string 随意(c++、js title="x");
+// 反引号围栏的 info 里再有反引号就只是行内代码。列表项里也能开围栏。
+// (?!`) 不改变匹配结果,只让失败时不必逐个重试更短的反引号串(否则超长行是平方级)。
+const FENCE_LINE_RE = /^\s*((?:(?:[-*+]|\d{1,9}[.)])\s+)*)(`{3,}(?!`)(?!.*`)|~{3,})(.*)$/;
 
 const ACTION_SHORTHAND_SPECS = Object.freeze({
   wake: Object.freeze({
@@ -116,36 +113,35 @@ function parseActionLine(payload) {
   return null;
 }
 
-// FIX(B7-structured-dispatch): single document-order pass. A fence state-machine
-// routes ```action bodies to the structured channel and drops every other fenced
-// or blockquoted line so quoted/echoed content can't be scanned for markers.
-function scanMarkerCandidates(markdownContent, rejectQuoted) {
+// 按文档顺序扫一遍:围栏内的行一律不扫标记,info 恰为 action 的围栏整体交给结构化通道。
+// 收尾行须与开头同字符、不短于开头且不带 info;同样长度又带 info 的行是里面再套的一层,
+// 要等它自己收尾 —— 否则内层的收尾会提前放出外层剩下的引用内容。
+function scanMarkerCandidates(markdownContent) {
   const candidates = [];
-  let fenceLang = null; // null = outside any fence
-  let fenceBuf = [];
-  for (const rawLine of markdownContent.split("\n")) {
-    const fenceMatch = rawLine.match(FENCE_LINE_RE);
-    if (fenceMatch) {
-      if (fenceLang === null) {
-        fenceLang = (fenceMatch[1] || "").toLowerCase();
-        fenceBuf = [];
-      } else {
-        if (fenceLang === "action") {
-          candidates.push({ kind: "structured", payload: fenceBuf.join("\n"), tagNonce: null });
-        }
-        fenceLang = null;
-        fenceBuf = [];
+  let fence = null; // null = outside any fence
+  for (const line of markdownContent.split(/\r?\n/)) {
+    const [, listPrefix, run, rawInfo] = FENCE_LINE_RE.exec(line) || [];
+    const info = rawInfo?.trim().toLowerCase();
+    if (!fence) {
+      if (run) {
+        fence = { run, info, depth: 1, body: [] };
+        continue;
       }
+      const match = ACTION_MARKER_RE.exec(line);
+      if (match) candidates.push({ kind: "text", payload: match[2], tagNonce: normalizeString(match[1]) });
       continue;
     }
-    if (fenceLang !== null) {
-      fenceBuf.push(rawLine); // inside a fence: only ```action bodies are emitted
-      continue;
+    if (run?.startsWith(fence.run)) {
+      fence.depth += info || listPrefix ? 1 : -1;
+      if (fence.depth === 0) {
+        if (fence.info === "action") {
+          candidates.push({ kind: "structured", payload: fence.body.join("\n"), tagNonce: null });
+        }
+        fence = null;
+        continue;
+      }
     }
-    if (rejectQuoted && BLOCKQUOTE_RE.test(rawLine)) continue;
-    const match = ACTION_MARKER_RE.exec(rawLine.trim());
-    if (!match) continue;
-    candidates.push({ kind: "text", payload: match[2], tagNonce: normalizeString(match[1]) });
+    fence.body.push(line);
   }
   return candidates;
 }
@@ -164,24 +160,20 @@ function presentsNonce(tagNonce, jsonProvenance, sessionNonce) {
  * Returns array of normalized intent objects compatible with system_action consumption.
  *
  * @param {string} markdownContent
- * @param {{ sessionNonce?: string|null, rejectQuoted?: boolean }} [options]
+ * @param {{ sessionNonce?: string|null }} [options]
  *   sessionNonce  per-session provenance nonce. When set, (a) the structured
  *                 ```action channel activates and (b) every marker must present the
  *                 nonce or is rejected. Omit/null = today's permissive text-only
  *                 behavior, and the structured channel stays inert.
- *   rejectQuoted  default true; skip markers inside Markdown blockquotes (`>`).
- *                 Non-`action` code fences are ALWAYS opaque (a security invariant,
- *                 independent of this flag).
  */
 // FIX(B7-structured-dispatch): options add the structured channel + provenance
 // guard without changing the single-arg contract existing callers rely on.
 export function extractActionMarkers(markdownContent, options = {}) {
   if (typeof markdownContent !== "string") return [];
   const sessionNonce = normalizeString(options.sessionNonce);
-  const rejectQuoted = options.rejectQuoted !== false;
 
   const actions = [];
-  for (const candidate of scanMarkerCandidates(markdownContent, rejectQuoted)) {
+  for (const candidate of scanMarkerCandidates(markdownContent)) {
     // FIX(B7-structured-dispatch/review): the structured ```action channel is the
     // function-calling surface and activates ONLY once the runtime has provisioned a
     // session nonce (its provenance guard). Until then it stays inert — matching main

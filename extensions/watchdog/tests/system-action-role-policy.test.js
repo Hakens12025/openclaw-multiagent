@@ -62,6 +62,10 @@ test("create_task stays known-but-denied for every registered role", () => {
 });
 
 test("unregistered role returns empty allowed set", () => {
-  assert.deepEqual(listAllowedActionTypesForRole("not-a-role"), []);
-  assert.equal(isActionAllowedForRole("not-a-role", SYSTEM_ACTION_TYPES.ASSIGN_TASK), false);
+  // 原型成员名与任何未登记 role 同判:拒绝理由照常给出,不抛
+  for (const role of ["not-a-role", "constructor", "__proto__", "toString"]) {
+    assert.deepEqual(listAllowedActionTypesForRole(role), [], role);
+    assert.equal(isActionAllowedForRole(role, SYSTEM_ACTION_TYPES.ASSIGN_TASK), false, role);
+    assert.match(resolveDisallowedActionReason(role, SYSTEM_ACTION_TYPES.ASSIGN_TASK), /role not registered/, role);
+  }
 });

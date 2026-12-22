@@ -155,7 +155,7 @@ _单个 agent 干活时的守卫边界：before/after-tool-call 复合拦截 + �
 - **安全检查 (敏感路径/密钥/写大小)** — 纯安全判定：敏感路径读写拦截、API key 泄漏拦截、exec 命令敏感引用拦截、单次写字节上限
   - 功能: `checkToolCall` `checkWriteSize` `isSensitivePath/SENSITIVE_PATH_PATTERNS` `containsApiKey/API_KEY_PATTERNS` `containsSensitivePathReferenceInCommand`
   - 文件: `lib/security/security.js`
-- **执行策略预算默认 (per-role budget)** — executionPolicy 真值源：按 role 给工具调用/写/输出字节上限默认梯度(bridge15<planner30<agent50<executor80)，可 override
+- **执行策略预算默认 (per-role budget)** — executionPolicy 真值源：按 role 给工具调用/写/输出字节上限默认梯度(bridge15<planner30<agent50<executor80)，可 override；配置里已写的 `maxToolCalls`/`maxWriteBytes`/`maxOutputBytes` 现在开始生效（此前读取时被丢弃，并在回写 `openclaw.json` 时一并抹掉，被抹掉的要重写）
   - 功能: `getDefaultExecutionPolicy` `mergeExecutionPolicy` `resolveMaxToolCallsFromPolicy` `resolveMaxWriteBytesFromPolicy` `resolveMaxOutputBytesFromPolicy`
   - 文件: `lib/security/execution-policy-defaults.js`
 - **能力预设与角色工具限制** — per-role 硬能力预设：TOOL_RESTRICTIONS(planner allowedTools 白名单+readPathScope) + CAPABILITY_PRESETS
@@ -164,8 +164,8 @@ _单个 agent 干活时的守卫边界：before/after-tool-call 复合拦截 + �
 - **dispatch 跳数守卫** — 挂在 contract 上的纯运行时计数器防无限跳：MAX_DISPATCH_DEPTH=32 + 同目标重复 MAX_ORIGIN_CHAIN_REPEAT=6 拦 ping-pong
   - 功能: `evaluateDispatchGuard` `nextDispatchGuardState` `readDispatchGuardState` `MAX_DISPATCH_DEPTH/MAX_ORIGIN_CHAIN_REPEAT` `DISPATCH_GUARD_REASON`
   - 文件: `lib/routing/dispatch/dispatch-depth-guard.js`
-- **[ACTION] 标记解析 (注入硬化)** — 从 agent output 提取 [ACTION] 系统意图(文本 shorthand + action JSON 双通道)；引用/代码围栏内忽略，sessionNonce provenance 校验(OWASP LLM01)
-  - 功能: `extractActionMarkers` `scanMarkerCandidates (fence/blockquote 状态机)` `parseActionJsonPayload` `parseActionLine` `presentsNonce`
+- **[ACTION] 标记解析 (注入硬化)** — 从 agent output 提取 [ACTION] 系统意图(文本 shorthand + action JSON 双通道)；标记必须自起一行(可带列表/标题/加粗记号)，句中引用/引用块/缩进代码/代码围栏内忽略，sessionNonce provenance 校验(OWASP LLM01)
+  - 功能: `extractActionMarkers` `scanMarkerCandidates (围栏状态机)` `parseActionJsonPayload` `parseActionLine` `presentsNonce`
   - 文件: `lib/security/action-marker-parser.js`
 
 ### L4 提示词装配 (Prompt-Assembly)

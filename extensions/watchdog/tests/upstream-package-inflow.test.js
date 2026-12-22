@@ -12,7 +12,7 @@
  *      上下游从此只对着一个数据源。
  *
  * 覆盖:
- *   1. 已封包 → symlink 零拷贝,指针从 seal 取
+ *   1. 已封包 → symlink 零拷贝,指针从 seal 取;封条列出却已不在的文件 → _MISSING.md
  *   2. 未封包 → 拷树内当前内容(中场快照),控制载荷不算产物
  *   3. 图上无边但合约有指针 → 照样流入(08-18 断点的回归锁)
  *   4. 无指针 / 无包 / 缺参 → no-op,不抛
@@ -22,15 +22,16 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, writeFile, rm, readFile } from "node:fs/promises";
+import fsPromises, { mkdir, writeFile, rm, readFile } from "node:fs/promises";
 import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import {
   participantOutboxDirFor,
   resolveThreadsRoot,
 } from "../lib/archive/thread-tree-store.js";
 import { writeOutboxSeal, OUTBOX_SEAL_FILENAME } from "../lib/archive/outbox-seal.js";
-import { UPSTREAM_GUIDE_FILE } from "../lib/delivery/upstream-guide.js";
+import { MISSING_MARKER_FILE, UPSTREAM_GUIDE_FILE } from "../lib/delivery/upstream-guide.js";
 import { persistContractById } from "../lib/contract/contracts.js";
 import { copyUpstreamArtifactsToInbox } from "../lib/delivery/upstream-package-inflow.js";
 import { buildWakeMessage } from "../lib/routing/dispatch/dispatch-graph-policy.js";
@@ -117,6 +118,55 @@ test("已封包上游 → inbox/upstream/<producer> 是指向树 outbox 的链,�
     await cleanup({ upstreamRoot, threadId: lineage.threadId });
   }
 });
+
+for (const { name, blockLink } of [
+  { name: "链接路", blockLink: false },
+  { name: "链接失败退回拷贝路", blockLink: true },
+]) {
+  test(`封条列出的文件已不在树里(${name}) → 落 _MISSING.md,不进清单,不当 primary`, async (t) => {
+    const cid = `tc-upin-gone-${blockLink}-${Date.now()}`;
+    const lineage = { threadId: `t-upin-gone-${blockLink}-${Date.now()}`, runId: "r-1" };
+    const upstreamRoot = upstreamRootFor("worker");
+    try {
+      await seedContract({
+        contractId: cid,
+        assignee: "worker",
+        lineage,
+        upstreamProducers: [{ agentId: "planner", contractId: cid }],
+      });
+      const treeOutbox = participantOutboxDirFor(lineage, "planner", cid);
+      await mkdir(treeOutbox, { recursive: true });
+      await writeFile(join(treeOutbox, "kept.md"), "还在", "utf8");
+      await writeOutboxSeal(treeOutbox, {
+        contractId: cid,
+        sessionKey: `agent:planner:contract:${cid}`,
+        collectedAt: Date.now(),
+        primary: "gone.md",
+        files: ["gone.md", "kept.md"],
+        declaredStatus: "completed",
+      });
+      await rm(upstreamRoot, { recursive: true, force: true });
+
+      if (blockLink) {
+        t.mock.method(fsPromises, "symlink", async () => { throw new Error("link refused"); });
+        syncBuiltinESMExports();
+      }
+      const result = await copyUpstreamArtifactsToInbox({ contractId: cid, agentId: "worker" });
+      assert.equal(lstatSync(join(upstreamRoot, "planner")).isSymbolicLink(), !blockLink, "前置:走的是这条路");
+      assert.deepEqual(result.copied, ["planner"], "剩下的文件照常流入");
+      assert.deepEqual(result.packages[0].files, ["kept.md"]);
+      assert.equal(result.packages[0].primary, null, "读不到的文件不得当主交付物");
+      const marker = readFileSync(join(upstreamRoot, MISSING_MARKER_FILE), "utf8");
+      assert.match(marker, /planner/);
+      assert.match(marker, /gone\.md/);
+      assert.doesNotMatch(marker, /kept\.md/);
+    } finally {
+      t.mock.restoreAll();
+      syncBuiltinESMExports();
+      await cleanup({ upstreamRoot, threadId: lineage.threadId });
+    }
+  });
+}
 
 // ── 2. 未封包 → 拷树内当前内容 ────────────────────────────────────────────────
 
