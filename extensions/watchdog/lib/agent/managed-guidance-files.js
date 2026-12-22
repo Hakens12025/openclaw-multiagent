@@ -1,3 +1,5 @@
+import { comparablePath } from "../state/state-file-utils.js";
+
 export const MANAGED_GUIDANCE_FILE_NAMES = Object.freeze([
   "IDENTITY.md",
   "AGENTS.md",
@@ -8,8 +10,8 @@ export const MANAGED_GUIDANCE_FILE_NAMES = Object.freeze([
   "HEARTBEAT.md",
 ]);
 
-const MANAGED_GUIDANCE_FILE_NAME_SET = new Set(MANAGED_GUIDANCE_FILE_NAMES);
+const MANAGED_GUIDANCE_FILE_NAME_SET = new Set(MANAGED_GUIDANCE_FILE_NAMES.map(comparablePath));
 
 export function isManagedGuidanceFileName(fileName) {
-  return MANAGED_GUIDANCE_FILE_NAME_SET.has(String(fileName || "").trim());
+  return MANAGED_GUIDANCE_FILE_NAME_SET.has(comparablePath(String(fileName || "").trim()));
 }
