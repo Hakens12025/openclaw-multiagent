@@ -86,3 +86,13 @@ test("nonce 生效时位置规则同样适用:带对 nonce 的标记写在句中
   assert.deepEqual(targets(`- ${marker}`, options), ["worker-a"]);
   assert.deepEqual(targets(`格式是 "${marker}"`, options), []);
 });
+
+// 被扫的是 agent 的输出,一行可以任意长。围栏表达式若在失败后逐个重试更短的反引号串,
+// 这一行要算一两分钟(平方级),线性时只要几毫秒;上限放在两者中间,不受机器快慢影响。
+test("超长反引号行按线性时间扫完,不当围栏,后面真写的标记照常", () => {
+  const line = `${"`".repeat(400_000)}x\``;
+  const startedAt = performance.now();
+  assert.deepEqual(targets(`${line}\n${MARKER}`), ["worker-a"]);
+  const elapsedMs = performance.now() - startedAt;
+  assert.ok(elapsedMs < 10_000, `扫描用了 ${Math.round(elapsedMs)} ms`);
+});

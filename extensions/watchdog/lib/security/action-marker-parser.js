@@ -34,7 +34,8 @@ const ACTION_MARKER_RE = /^(?:[^\S\t]{0,3}|\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)+)(?:#
 
 // 围栏行(按 CommonMark):三个以上 ` 或 ~,后面的 info string 随意(c++、js title="x");
 // 反引号围栏的 info 里再有反引号就只是行内代码。列表项里也能开围栏。
-const FENCE_LINE_RE = /^\s*((?:(?:[-*+]|\d{1,9}[.)])\s+)*)(`{3,}(?!.*`)|~{3,})(.*)$/;
+// (?!`) 不改变匹配结果,只让失败时不必逐个重试更短的反引号串(否则超长行是平方级)。
+const FENCE_LINE_RE = /^\s*((?:(?:[-*+]|\d{1,9}[.)])\s+)*)(`{3,}(?!`)(?!.*`)|~{3,})(.*)$/;
 
 const ACTION_SHORTHAND_SPECS = Object.freeze({
   wake: Object.freeze({
