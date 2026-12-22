@@ -16,7 +16,8 @@
 
 ## Prerequisites
 
-- **macOS / Linux**（原生一等；**Windows 经 WSL2** 按 Linux 路径走）
+- **macOS / Linux**（原生一等）
+- **Windows**：日常使用走 **WSL2**，按 Linux 路径走。原生 Windows 目前验证到这里（Windows 11 + Node 24）：watchdog 单测通过；`openclawctl` 的 init / doctor 可用；start / stop / restart / status 只对着模拟的 `openclaw` 命令走通过流程。真实网关、服务安装（schtasks）和 live 链路在原生 Windows 上**没有跑过**
 - **Node.js v22.13+**（记账真值层依赖 `node:sqlite`；建议经 nvm）
 - **Git**
 - （可选）QQ 接入需要一台可 SSH 的云服务器做隧道
@@ -40,6 +41,8 @@ openclaw --version
 git clone https://github.com/Hakens12025/openclaw-multiagent.git ~/.openclaw
 cd ~/.openclaw
 ```
+
+原生 Windows 的 PowerShell 里把 `~/.openclaw` 换成 `"$HOME\.openclaw"`：Windows PowerShell 5.1 不替 git 展开 `~`，会真的建出一个名叫 `~` 的目录。
 
 ### 3. 初始化与配置
 

@@ -33,7 +33,7 @@ node openclawctl.js start    # 启动网关
 
 打开 `http://localhost:18789/watchdog/?token=<你的 token>` 就是前端（零构建 SPA：指挥台 / 透视 / 管理）；token 由 `init` 自动签发，`start` 结束时会打印完整前端地址。
 
-平台支持：macOS / Linux 原生一等，Windows 经 WSL2。需要 Node 22.13+ 和 `openclaw` CLI（`npm install -g openclaw`）。
+平台支持：macOS / Linux 原生一等；Windows 日常使用走 WSL2。原生 Windows 只验证到单测与 `openclawctl` 的 init / doctor，真实网关还没在上面跑过（范围见 [SETUP.md](SETUP.md#prerequisites)）。需要 Node 22.13+ 和 `openclaw` CLI（`npm install -g openclaw`）。
 
 ## 它能做什么
 

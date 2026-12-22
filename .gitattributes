@@ -1,0 +1,7 @@
+# 工作树一律 LF:bash 脚本带 CRLF 跑不起来,按行解析的代码与测试也以 LF 为准
+# (Windows 的 git 默认 core.autocrlf=true,不钉住就会把检出改成 CRLF)。
+* text=auto eol=lf
+# cmd.exe 反过来:LF 的批处理会让 goto 落错行。
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.db binary

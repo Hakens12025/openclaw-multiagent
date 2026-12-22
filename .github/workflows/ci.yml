@@ -3,7 +3,8 @@
 # 布局同构:树内单测以 $HOME/.openclaw 为根(lib/state/state-paths.js 在 import 时
 # 固化 homedir()/.openclaw),所以 checkout 到 <workspace>/home/.openclaw 并在测试步把
 # HOME 指到 <workspace>/home —— 与生产布局逐字同构,含 .git(compat-shell-retirement
-# 有 git ls-files 断言)。
+# 有 git ls-files 断言)。Windows 上 homedir() 读的是 USERPROFILE,所以两个一起设
+# (USERPROFILE 只在 Windows 有人读,写成反斜杠)。
 #
 # 离线判据(2026-08-28 本机全新拷贝 + HOME 重定向 + 死端口 embed 实测):
 #   npm test 全绿,ollama/网关/API key 相关用例全部走既有 skip/degraded 门。
@@ -26,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
         node: ["22", "24"]
     runs-on: ${{ matrix.os }}
     steps:
@@ -40,11 +41,13 @@ jobs:
 
       # 产品首跑冒烟兼测试前置:init 从 example 生成 openclaw.json(签发 token/建目录骨架)。
       # 一石二鸟——①有测试直读 live 配置(如单前台三不变量守卫),全新 checkout 无此文件
-      # 会 ENOENT(2026-08-28 CI 首跑 57 红的主签名);②init 在 ubuntu/macos 每跑必证。
+      # 会 ENOENT(2026-08-28 CI 首跑 57 红的主签名);②init 在三个 OS 每跑必证。
       - name: Product smoke — openclawctl init + doctor
         working-directory: home/.openclaw
+        shell: bash
         env:
           HOME: ${{ github.workspace }}/home
+          USERPROFILE: ${{ github.workspace }}\home
         run: |
           node openclawctl.js init
           node openclawctl.js doctor || true
@@ -53,5 +56,6 @@ jobs:
         working-directory: home/.openclaw/extensions/watchdog
         env:
           HOME: ${{ github.workspace }}/home
+          USERPROFILE: ${{ github.workspace }}\home
           WIKI_RAG_EMBED_BASE_URL: http://127.0.0.1:9
         run: npm test

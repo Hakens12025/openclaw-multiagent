@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // openclawctl — OpenClaw 多 Agent 系统的跨平台运维入口(产品化批1,2026-08-28)。
 // 取代 bash 层(setup.sh/start.sh/clean-restart-gateway.sh):运行时是 Node,
-// 运维工具就全部 Node——macOS/Linux 原生一等,Windows 经 WSL2。
+// 运维工具就全部 Node——macOS/Linux 原生一等,原生 Windows 的验证范围见 SETUP.md。
 // 服务单元由宿主 `openclaw gateway install` 按平台生成(launchd/systemd/schtasks)。
 //
 // 用法:
