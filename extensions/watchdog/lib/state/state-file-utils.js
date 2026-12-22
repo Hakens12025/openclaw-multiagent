@@ -233,13 +233,21 @@ export function toSlashPath(filePath) {
   return String(filePath || "").split(sep).join("/");
 }
 
-// 路径包含的唯一判定(词法,含根本身;异盘符与 UNC 天然不含)。Windows 文件系统大小写不敏感,
-// 同一目录的不同大小写拼写必须判为同一个。
+// 路径与文件名的比较形态:Windows 文件系统大小写不敏感,同一处的不同大小写拼写必须判为同一个;
+// 物理化只归一已存在的部分,还没建出来的文件名保留调用方的拼写,所以比较时仍要过这里。POSIX 原样返回。
+export function comparablePath(value) {
+  return IS_WINDOWS && typeof value === "string" ? value.toLowerCase() : value;
+}
+
+export function isSamePath(left, right) {
+  return comparablePath(left) === comparablePath(right);
+}
+
+// 路径包含的唯一判定(词法,含根本身;异盘符与 UNC 天然不含)。
 export function isInsidePath(targetPath, rootPath) {
   if (!targetPath || !rootPath) return false;
-  const comparable = (value) => (IS_WINDOWS ? resolve(value).toLowerCase() : resolve(value));
-  const target = comparable(targetPath);
-  const root = comparable(rootPath);
+  const target = comparablePath(resolve(targetPath));
+  const root = comparablePath(resolve(rootPath));
   return target === root || target.startsWith(`${root}${sep}`);
 }
 

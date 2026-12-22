@@ -1,5 +1,5 @@
 import { access, realpath, stat } from "node:fs/promises";
-import { basename, dirname, join, resolve, sep } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import {
   getTrackingState,
 } from "../store/tracker-store.js";
@@ -8,7 +8,7 @@ import {
   isTerminalContractStatus,
 } from "../core/runtime-status.js";
 import { runAgentEndLifecycle } from "../lifecycle/agent-end/lifecycle.js";
-import { agentWorkspace } from "../state.js";
+import { agentWorkspace, isInsidePath } from "../state.js";
 import { RUNTIME_RESULT_FILE } from "./protocol-primitives.js";
 import {
   hasDispatchTarget,
@@ -86,14 +86,6 @@ async function canonicalizePath(candidatePath) {
       currentPath = parentPath;
     }
   }
-}
-
-function isPathInsideDir(filePath, dirPath) {
-  if (!filePath || !dirPath) return false;
-  const normalizedFilePath = resolve(filePath);
-  const normalizedDirPath = resolve(dirPath);
-  return normalizedFilePath === normalizedDirPath
-    || normalizedFilePath.startsWith(`${normalizedDirPath}${sep}`);
 }
 
 function clearPendingTimer(sessionKey) {
@@ -221,7 +213,7 @@ export async function classifyCanonicalProtocolCommit({ agentId, targetPath, ses
     canonicalTargetPath
     && canonicalOutboxDir
     && basename(canonicalTargetPath) === RUNTIME_RESULT_FILE
-    && isPathInsideDir(canonicalTargetPath, canonicalOutboxDir)
+    && isInsidePath(canonicalTargetPath, canonicalOutboxDir)
   ) {
     return {
       type: "runtime_result",

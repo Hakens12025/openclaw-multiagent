@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 
-import { withLock } from "../state.js";
+import { isInsidePath, withLock } from "../state.js";
 import {
   RUN_CONTRACTS_DIRNAME,
   resolveContractHome,
@@ -32,7 +32,7 @@ function cloneSnapshot(snapshot) {
 // 正本判定:共享正本 = 树内 threads/{t}/runs/{r}/contracts/*.json,别无他店。
 function isTreeContractPath(normalizedPath) {
   const threadsRoot = resolve(resolveThreadsRoot());
-  if (!normalizedPath.startsWith(`${threadsRoot}${sep}`)) return false;
+  if (!isInsidePath(normalizedPath, threadsRoot)) return false;
   const segments = relative(threadsRoot, normalizedPath).split(sep);
   // {threadId}/runs/{runId}/contracts/{id}.json
   return segments.length === 5
