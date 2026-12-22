@@ -146,7 +146,7 @@ test("未封包上游(中场上车)→ 拷树内正本当前内容,控制载荷�
     const result = await copyUpstreamArtifactsToInbox({ contractId: cid, agentId: "worker" });
     assert.deepEqual(result.copied, ["planner"]);
     const [pkg] = result.packages;
-    assert.deepEqual(pkg.files, ["draft.md", join("nested", "extra.txt")].sort(), "子目录结构随包保留");
+    assert.deepEqual(pkg.files, ["draft.md", "nested/extra.txt"], "子目录结构随包保留");
     assert.equal(pkg.primary, null, "未封包 → 无 primary 声明");
     const pkgDir = join(upstreamRoot, "planner");
     assert.equal(lstatSync(pkgDir).isSymbolicLink(), false, "可变内容不得以链冒充终态");

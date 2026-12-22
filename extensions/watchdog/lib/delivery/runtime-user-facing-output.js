@@ -1,7 +1,7 @@
 import { HARD_STOP_BLOCK_TAG } from "../runtime/execution-hard-stop-registry.js";
 import { basename, extname, resolve } from "node:path";
 
-import { HOME } from "../state.js";
+import { HOME, toSlashPath } from "../state.js";
 
 const ANCHORED_CONTROL_TEXT_PATTERNS = [
   /^\[ACTION\]/u,
@@ -89,11 +89,11 @@ function matchesToolErrorText(text) {
 }
 
 function matchesPathResidue(text, outputPath) {
-  const normalized = String(text || "").trim();
+  const normalized = toSlashPath(String(text || "").trim());
   if (!normalized) return false;
   if (/^(?:\.\/)?output\/?$/iu.test(normalized)) return true;
 
-  const normalizedOutputPath = normalizeOutputPath(outputPath);
+  const normalizedOutputPath = toSlashPath(normalizeOutputPath(outputPath));
   if (!normalizedOutputPath) return false;
   const outputFileName = basename(normalizedOutputPath);
   return normalized === normalizedOutputPath

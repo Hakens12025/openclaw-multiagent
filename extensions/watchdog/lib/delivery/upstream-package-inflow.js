@@ -17,10 +17,11 @@
 //
 // 红线:整段 try/catch 吞错,绝不破坏 agent_end / inbox 投递。
 
-import { copyFile, mkdir, open, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, open, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { basename, dirname, join, relative, sep } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { agentWorkspace } from "../state/state-agent-helpers.js";
+import { linkDirectory, toSlashPath } from "../state/state-file-utils.js";
 import { isControlOutboxFile } from "../routing/mailbox/runtime-mailbox-outbox-helpers.js";
 import { normalizeString } from "../core/normalize.js";
 import { findSealedOutbox, readOutboxSeal } from "../archive/outbox-seal.js";
@@ -34,7 +35,7 @@ import {
   buildMissingMarker,
 } from "../delivery/upstream-guide.js";
 
-// 递归枚举包内文件（相对包根路径 + 绝对路径 + 字节大小）。readdir 失败记入 errors，
+// 递归枚举包内文件（相对包根路径 + 绝对路径 + 字节大小；相对路径进合约指针，恒用 `/`）。readdir 失败记入 errors，
 // 由调用方落可见 _MISSING.md（一个 existsSync 通过但 readdir 抛错的包必须可观测）。
 async function listPackageFiles(srcDir, baseDir = srcDir, errors = null) {
   const out = [];
@@ -56,7 +57,7 @@ async function listPackageFiles(srcDir, baseDir = srcDir, errors = null) {
       } catch {
         size = 0;
       }
-      out.push({ absPath: abs, relPath: relative(baseDir, abs), size });
+      out.push({ absPath: abs, relPath: toSlashPath(relative(baseDir, abs)), size });
     }
   }
   return out;
@@ -189,7 +190,7 @@ export async function copyUpstreamArtifactsToInbox({ contractId, agentId, logger
           await mkdir(upstreamRoot, { recursive: true });
           // 陈旧条目(前轮拷贝目录/旧链)先摘,再落链;树链规范:绝对路径目标。
           await rm(linkPath, { recursive: true, force: true });
-          await symlink(sealed.outboxDir, linkPath, "dir");
+          await linkDirectory(sealed.outboxDir, linkPath);
           // 指针清单/主交付物从 seal 取(采集事实),异于拷贝路的落盘实况。
           const files = (Array.isArray(sealed.seal?.files) ? sealed.seal.files : [])
             .filter((name) => typeof name === "string" && name.trim())
@@ -223,7 +224,7 @@ export async function copyUpstreamArtifactsToInbox({ contractId, agentId, logger
       // 链路径不用管——链过去的是终态封包,seal.files 本身就是过滤后的清单;
       // 拷贝路直接枚举目录,不滤就会把这些一并送进下游 inbox 当成上游交付物。
       const files = (await listPackageFiles(srcPkg, srcPkg, enumErrors))
-        .filter((f) => !f.relPath.split(sep).some((seg) => seg.startsWith(".")))
+        .filter((f) => !f.relPath.split("/").some((seg) => seg.startsWith(".")))
         .filter((f) => !isControlOutboxFile(basename(f.relPath)))
         .sort((a, b) => a.relPath.localeCompare(b.relPath));
       // 存在但(部分)不可读的包记入 failures,后落 _MISSING.md,下游读 inbox 即知缺失。

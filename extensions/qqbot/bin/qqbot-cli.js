@@ -106,7 +106,7 @@ function cleanupInstallation(appName) {
 // 执行命令并继承 stdio
 function runCommand(cmd, args = []) {
   try {
-    execSync([cmd, ...args].join(' '), { stdio: 'inherit' });
+    execSync([cmd, ...args].join(' '), { stdio: 'inherit', windowsHide: true });
     return true;
   } catch (err) {
     return false;

@@ -4,10 +4,9 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
 
 // 仓内定位:以本文件为锚(tests/ → watchdog 根),不写死机器路径——CI/别机同样可解析。
-const wd = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
+const wd = (p) => new URL(`../${p}`, import.meta.url).href;
 
 // Build a minimal mock HTTP request / response
 function makeReq({ method = "GET", url = "/", headers = {}, body = "" } = {}) {
