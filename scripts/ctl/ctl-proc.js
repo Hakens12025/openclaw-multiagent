@@ -30,14 +30,21 @@ export async function waitForPort(port, { want, timeoutMs = 20000, intervalMs = 
   }
 }
 
+// npm 全局 bin(openclaw/npm)的唯一调用点。Windows 上它们是 .cmd,只能经 shell 起;
+// 参数全是本层写死的常量,直接拼成一条命令串(数组参数 + shell 是 Node 的弃用用法 DEP0190)。
+export function spawnNpmBinSync(bin, args, options) {
+  return process.platform === "win32"
+    ? spawnSync([bin, ...args].join(" "), { ...options, shell: true, windowsHide: true })
+    : spawnSync(bin, args, { ...options, windowsHide: true });
+}
+
 // 宿主 CLI 调用(openclaw gateway …/config validate/health)。
 // stdio 默认吞掉(编排层自己打印节奏),要输出的传 { capture: true }。
 export function runHost(args, { env = {}, capture = false, timeoutMs = 60000 } = {}) {
-  const result = spawnSync("openclaw", args, {
+  const result = spawnNpmBinSync("openclaw", args, {
     env: { ...process.env, ...env },
     encoding: "utf8",
     timeout: timeoutMs,
-    shell: process.platform === "win32",
     stdio: capture ? "pipe" : "ignore",
   });
   return {
@@ -64,6 +71,7 @@ export function darwinBootoutGateway() {
     encoding: "utf8",
     timeout: 15000,
     stdio: "ignore",
+    windowsHide: true,
   });
   return result.status === 0;
 }

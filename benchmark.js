@@ -223,6 +223,7 @@ function runAgent(agentId, message, timeoutSec = 120) {
       cwd: OC,
       stdio: ["pipe", "pipe", "pipe"],
       env: { ...process.env },
+      windowsHide: true,
     });
 
     let stdout = "";

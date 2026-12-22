@@ -4,7 +4,7 @@
 // 被 tests/suite-health-node.test.js 封闭单测（合成 fixture / 临时目录）。
 
 import { readFile } from "node:fs/promises";
-import { join, resolve, isAbsolute } from "node:path";
+import { join, resolve, isAbsolute, sep } from "node:path";
 import { homedir } from "node:os";
 
 import { getManagedGuidanceFilesForRole } from "../../agent/agent-enrollment-discovery.js";
@@ -75,7 +75,7 @@ export function evaluateGraphIntegrity({ graph, agents, isReservedAgentId = isRe
 export function resolveAgentWorkspaceDir(agent, { home = homedir() } = {}) {
   const raw = typeof agent?.workspace === "string" ? agent.workspace.trim() : "";
   if (raw) {
-    if (raw === "~" || raw.startsWith("~/")) return resolve(join(home, raw.slice(1)));
+    if (raw === "~" || raw.startsWith("~/") || raw.startsWith(`~${sep}`)) return resolve(join(home, raw.slice(1)));
     if (isAbsolute(raw)) return resolve(raw);
     return resolve(join(home, ".openclaw", raw));
   }

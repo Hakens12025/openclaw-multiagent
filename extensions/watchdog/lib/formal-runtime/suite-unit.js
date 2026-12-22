@@ -15,10 +15,11 @@
 // 纯函数（parseNodeTestTotals / extractFailedTestNames / classifyNpmTestRun）由
 // tests/suite-unit-units.test.js 锁定，零 spawn。
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { IS_WINDOWS } from "../state/state-paths.js";
 
 // suite-unit.js 位于 <watchdog>/lib/formal-runtime/ → 上两级 = 扩展根（npm test 的 cwd）。
 const WATCHDOG_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -137,8 +138,21 @@ export function classifyNpmTestRun({
   };
 }
 
-// IO：spawn npm test，收 stdout/stderr，超时杀整个进程组（npm 会再 spawn node --test，
-// 只杀 npm 会留孤儿 → detached + kill(-pid)）。永不 reject。
+// npm 会再 spawn node --test，只杀 npm 会留孤儿，所以按树杀：POSIX 靠 detached 建进程组 +
+// kill(-pid)；Windows 没有进程组信号，用 taskkill /T。
+function killNpmTestTree(child) {
+  if (IS_WINDOWS) {
+    spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+    return;
+  }
+  try {
+    process.kill(-child.pid, "SIGKILL");
+  } catch {
+    try { child.kill("SIGKILL"); } catch { /* 已退出 */ }
+  }
+}
+
+// IO：spawn npm test，收 stdout/stderr，超时杀整棵进程树。永不 reject。
 function spawnNpmTest({ cwd, timeoutMs }) {
   return new Promise((resolve) => {
     let settled = false;
@@ -150,7 +164,7 @@ function spawnNpmTest({ cwd, timeoutMs }) {
 
     let child;
     try {
-      child = spawn("npm", ["test"], {
+      const options = {
         cwd,
         // OPENCLAW_TEST_ENV_LOCK_OWNER_PID:锁可重入凭据(2026-08-16 死锁修缮)——
         // formal run 在整个 run 期间持有 global-test-environment 锁,单测扫里 19 个
@@ -164,8 +178,11 @@ function spawnNpmTest({ cwd, timeoutMs }) {
           OPENCLAW_TEST_ENV_LOCK_OWNER_PID: String(process.pid),
         },
         stdio: ["ignore", "pipe", "pipe"],
-        detached: true,
-      });
+      };
+      // Windows 上 npm 是 npm.cmd，只能经 shell 起；detached 在那边会给子进程另开控制台窗口。
+      child = IS_WINDOWS
+        ? spawn("npm test", { ...options, shell: true, windowsHide: true })
+        : spawn("npm", ["test"], { ...options, detached: true, windowsHide: true });
     } catch (error) {
       settle({ spawnError: error?.message || String(error), timedOut: false, exitCode: null, stdout: "", stderr: "" });
       return;
@@ -176,11 +193,7 @@ function spawnNpmTest({ cwd, timeoutMs }) {
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
-      try {
-        process.kill(-child.pid, "SIGKILL");
-      } catch {
-        try { child.kill("SIGKILL"); } catch { /* 已退出 */ }
-      }
+      killNpmTestTree(child);
     }, timeoutMs);
 
     child.stdout.on("data", (chunk) => { stdout += chunk; });

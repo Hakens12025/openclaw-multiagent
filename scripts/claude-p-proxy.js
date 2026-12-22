@@ -71,7 +71,7 @@ function runClaude({ model, systemPrompt, userPrompt }) {
   return new Promise((resolve) => {
     const args = ["-p", "--output-format", "json", "--model", mapModel(model)];
     if (systemPrompt) args.push("--system-prompt", systemPrompt);
-    const child = spawn(CLAUDE_BIN, args, { cwd: WORK_CWD, env: process.env });
+    const child = spawn(CLAUDE_BIN, args, { cwd: WORK_CWD, env: process.env, windowsHide: true });
     let out = "", err = "";
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (err += d));

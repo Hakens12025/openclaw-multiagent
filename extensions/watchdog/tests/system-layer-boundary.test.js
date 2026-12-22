@@ -12,6 +12,8 @@ import { readdir, readFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { toSlashPath } from "../lib/state.js";
+
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SCAN_ROOTS = ["lib", "hooks"];
 
@@ -49,7 +51,7 @@ async function listSourceFiles() {
     const entries = await readdir(join(ROOT, scanRoot), { recursive: true, withFileTypes: true });
     for (const entry of entries) {
       if (!entry.isFile() || !entry.name.endsWith(".js")) continue;
-      files.push(relative(ROOT, join(entry.parentPath || entry.path, entry.name)));
+      files.push(toSlashPath(relative(ROOT, join(entry.parentPath || entry.path, entry.name))));
     }
   }
   files.push("index.js");
@@ -65,7 +67,7 @@ async function collectImportEdges() {
       const specifier = match[1] || match[2];
       edges.push({
         from: file,
-        to: relative(ROOT, resolve(dirname(join(ROOT, file)), specifier)),
+        to: toSlashPath(relative(ROOT, resolve(dirname(join(ROOT, file)), specifier))),
       });
     }
   }

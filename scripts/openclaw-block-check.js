@@ -69,5 +69,5 @@ function readOption(args, option) {
 }
 
 function git(args, cwd) {
-  return execFileSync("git", args, { cwd, encoding: "utf8" });
+  return execFileSync("git", args, { cwd, encoding: "utf8", windowsHide: true });
 }

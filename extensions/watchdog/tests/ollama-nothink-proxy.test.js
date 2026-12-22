@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { join } from "node:path";
 
 import {
   buildOllamaChatPayload,
@@ -19,7 +20,7 @@ test("nothink proxy derives OpenClaw paths from environment", () => {
   );
   assert.equal(
     resolveTraceFile({ OPENCLAW_HOME: "/tmp/oc-home", HOME: "/tmp/home" }),
-    "/tmp/oc-home/logs/ollama-nothink-trace.ndjson",
+    join("/tmp/oc-home", "logs", "ollama-nothink-trace.ndjson"),
   );
   assert.equal(
     resolveTraceFile({ TRACE_FILE: "/tmp/custom.ndjson", OPENCLAW_HOME: "/tmp/oc-home" }),

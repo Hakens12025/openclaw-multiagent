@@ -8,7 +8,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 
 import {
@@ -111,10 +111,10 @@ test("config shape：空/重复 id/缺 token 全部点名", () => {
 
 test("workspace 目录解析：~ 展开 / 绝对路径直通 / 相对挂 ~/.openclaw / 缺省回落约定目录", () => {
   const home = "/fake-home";
-  assert.equal(resolveAgentWorkspaceDir({ id: "x", workspace: "~/ws/x" }, { home }), "/fake-home/ws/x");
-  assert.equal(resolveAgentWorkspaceDir({ id: "x", workspace: "/abs/x" }, { home }), "/abs/x");
-  assert.equal(resolveAgentWorkspaceDir({ id: "x", workspace: "workspaces/x" }, { home }), "/fake-home/.openclaw/workspaces/x");
-  assert.equal(resolveAgentWorkspaceDir({ id: "x" }, { home }), "/fake-home/.openclaw/workspaces/x");
+  assert.equal(resolveAgentWorkspaceDir({ id: "x", workspace: "~/ws/x" }, { home }), resolve("/fake-home/ws/x"));
+  assert.equal(resolveAgentWorkspaceDir({ id: "x", workspace: "/abs/x" }, { home }), resolve("/abs/x"));
+  assert.equal(resolveAgentWorkspaceDir({ id: "x", workspace: "workspaces/x" }, { home }), resolve("/fake-home/.openclaw/workspaces/x"));
+  assert.equal(resolveAgentWorkspaceDir({ id: "x" }, { home }), resolve("/fake-home/.openclaw/workspaces/x"));
 });
 
 test("marker 扫描：托管/接管/缺失三态 + SOUL.md 带 marker = 硬违规", async () => {

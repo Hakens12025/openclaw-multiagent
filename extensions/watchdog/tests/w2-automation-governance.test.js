@@ -86,12 +86,10 @@ test("buildEditArgs (edit branch) omits --json (cron edit does not support it)",
 import { readFile } from "node:fs/promises";
 
 test("reconcileAutomationRuntimeStates recovers terminal rounds through its own activeContractId, not a foreign identity", async () => {
-  const reconcilePath = new URL(
-    "../lib/automation/automation-reconcile.js",
-    import.meta.url,
-  ).pathname;
-
-  const source = await readFile(reconcilePath, "utf8");
+  const source = await readFile(
+    new URL("../lib/automation/automation-reconcile.js", import.meta.url),
+    "utf8",
+  );
 
   const reconcileStart = source.indexOf("export async function reconcileAutomationRuntimeStates");
   assert.ok(reconcileStart >= 0, "reconcileAutomationRuntimeStates must exist");

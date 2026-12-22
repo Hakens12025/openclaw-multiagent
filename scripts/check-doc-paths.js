@@ -12,7 +12,7 @@
 //   node scripts/check-doc-paths.js --all     # 含归档漂移明细
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, dirname, resolve } from "node:path";
+import { join, dirname, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
 
@@ -60,7 +60,7 @@ function isFile(path) {
   }
 }
 
-const toRel = (path) => path.replace(`${ROOT}/`, "");
+const toRel = (path) => relative(ROOT, path).split(sep).join("/");
 // 归档 = 历史计划/规格目录 或 日期戳审计快照(audit-YYYY-MM-DD/…)。
 const isArchival = (relPath) =>
   ARCHIVAL_PREFIXES.some((p) => relPath.startsWith(p)) || /^audit-\d{4}-/.test(relPath);

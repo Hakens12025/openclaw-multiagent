@@ -190,7 +190,7 @@ test("materializeExpectationPaths:相对路径钉成受托方 workspace 绝对�
     expectedActions: [],
   };
   const out = materializeExpectationPaths(src, "/ws/worker");
-  assert.equal(out.requiredArtifacts[0].path, "/ws/worker/output/probe.md");
+  assert.equal(out.requiredArtifacts[0].path, join("/ws/worker", "output", "probe.md"));
   assert.equal(out.requiredArtifacts[1].path, "/abs/keep.md");
   assert.equal(out.requiredArtifacts[2].path, "~/home-keep.md");
   assert.equal(materializeExpectationPaths(null, "/ws/worker"), null);

@@ -15,7 +15,7 @@ import {
   frontendUrl, nodeVersionSatisfies,
 } from "./ctl-env.js";
 import {
-  probePort, waitForPort, runHost, hostCliAvailable, darwinBootoutGateway,
+  probePort, waitForPort, runHost, hostCliAvailable, darwinBootoutGateway, spawnNpmBinSync,
 } from "./ctl-proc.js";
 
 const log = (msg) => console.log(msg);
@@ -54,8 +54,8 @@ export async function cmdInit({ withQqbot = false } = {}) {
 
   if (withQqbot && existsSync(join(PATHS.qqbotDir, "package.json"))) {
     log("… 安装 qqbot 依赖(npm install)");
-    const npm = spawnSync("npm", ["install", "--silent"], {
-      cwd: PATHS.qqbotDir, stdio: "ignore", shell: process.platform === "win32", timeout: 300000,
+    const npm = spawnNpmBinSync("npm", ["install", "--silent"], {
+      cwd: PATHS.qqbotDir, stdio: "ignore", timeout: 300000,
     });
     log(npm.status === 0 ? "✓ qqbot 依赖就绪" : "⚠ qqbot npm install 失败(QQ 渠道可选,不影响主链路)");
   }
@@ -154,7 +154,7 @@ export async function cmdStart() {
 
   // CA bundle:文件在才启用;darwin 且刷新脚本可执行时先刷新(可选个人部署特性)。
   if (process.platform === "darwin" && existsSync(PATHS.caRefreshScript) && existsSync(PATHS.caBundle)) {
-    spawnSync("bash", [PATHS.caRefreshScript, PATHS.caBundle], { stdio: "ignore", timeout: 30000 });
+    spawnSync("bash", [PATHS.caRefreshScript, PATHS.caBundle], { stdio: "ignore", timeout: 30000, windowsHide: true });
   }
   const env = buildGatewayEnv({ profileEnv, caBundleExists: existsSync(PATHS.caBundle) });
 

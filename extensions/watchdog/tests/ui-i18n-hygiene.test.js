@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 // ui-i18n-hygiene — 硬编码中文 lint 守卫。
 // 规则：ui/** 下 JS 字符串字面量 / HTML 文本与属性中零 CJK；键表文件豁免。
@@ -76,8 +77,8 @@ test("i18n hygiene: 词法器能抓出字符串字面量里的中文", () => {
 });
 
 test("i18n hygiene: ui/** 零硬编码中文（键表豁免）", async () => {
-  const uiDir = new URL("../ui/", import.meta.url).pathname;
-  const files = (await walk(uiDir)).filter((f) => /\.(js|html)$/.test(f) && !EXEMPT.has(f.split("/").pop()));
+  const uiDir = fileURLToPath(new URL("../ui/", import.meta.url));
+  const files = (await walk(uiDir)).filter((f) => /\.(js|html)$/.test(f) && !EXEMPT.has(basename(f)));
   assert.ok(files.length > 0, "应扫到 ui 源码文件");
   const violations = [];
   for (const file of files) {
