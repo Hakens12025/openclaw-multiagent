@@ -22,6 +22,16 @@ const RUNS_LOCK = "store:knowledge-eval-runs";
 // 每个评测集各保留最近 N 次(摘要)。按集封顶而不是全局封顶:健康度走势(knowledge-health.js)要长期
 // 历史,全局 100 条时一轮 memos A/B 就能把 wiki 的走势全部挤掉。
 const MAX_RUNS_PER_SET = 100;
+
+// runs 为 newest-first;每个评测集留最前面的 MAX_RUNS_PER_SET 条,次序不变。
+export function capRunsPerSet(runs) {
+  const kept = new Map();
+  return runs.filter(({ kbId, evalSetId }) => {
+    const key = `${kbId}::${evalSetId}`;
+    kept.set(key, (kept.get(key) || 0) + 1);
+    return kept.get(key) <= MAX_RUNS_PER_SET;
+  });
+}
 // perCase 落盘上限。24 例的评测集瘦身后约 3KB/run,100 run 上限 ≈ 300KB(落盘前实测 50KB),
 // 可接受(此处按单个评测集计);但评测集是用户可自定义的,没有上限时一个几千例的集会把这个"每次全量重写"的文件撑爆。
 // 截断可自检:run.perCase.length < run.total 即被截断(total 仍是全量案例数),不另加字段。
@@ -43,12 +53,7 @@ async function readRuns() {
 async function appendRun(summary) {
   return withLock(RUNS_LOCK, async () => {
     const runs = await readRuns();
-    const kept = new Map(); // newest-first,逐评测集封顶
-    const next = [summary, ...runs].filter((run) => {
-      const key = `${run.kbId}::${run.evalSetId}`;
-      kept.set(key, (kept.get(key) || 0) + 1);
-      return kept.get(key) <= MAX_RUNS_PER_SET;
-    });
+    const next = capRunsPerSet([summary, ...runs]);
     await mkdir(dirname(RUNS_STORE), { recursive: true });
     await atomicWriteFile(RUNS_STORE, JSON.stringify({ updatedAt: Date.now(), runs: next }, null, 2));
     return summary;

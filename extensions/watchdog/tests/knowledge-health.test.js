@@ -11,8 +11,7 @@ import assert from "node:assert/strict";
 import { deriveGhostHealth } from "../lib/knowledge/knowledge-health.js";
 import { inspectCliSystemSurface } from "../lib/cli-system/cli-surface-inspector.js";
 import { getCliSystemSurface } from "../lib/cli-system/cli-surface-registry.js";
-import { saveKnowledgeEvalSet, deleteKnowledgeEvalSet } from "../lib/knowledge/knowledge-eval-registry.js";
-import { listKnowledgeEvalRuns, runKnowledgeEval } from "../lib/knowledge/knowledge-eval-runner.js";
+import { capRunsPerSet } from "../lib/knowledge/knowledge-eval-runner.js";
 
 const run = (completedAt, ghostHitRate, over = {}) => ({
   runId: completedAt, kind: "recall", kbId: "wiki", evalSetId: "wiki-core",
@@ -65,20 +64,10 @@ test("inspect.knowledge_health:注册 + 默认查 wiki", async () => {
 });
 
 // 长期监控的历史不能被别的库冲掉:此前 100 条是全局上限,一轮 memos A/B 就能把 wiki 的走势挤空。
-test("运行历史按评测集各自封顶,别的评测集刷屏不挤掉它", async () => {
-  const stamp = Date.now();
-  const quiet = `quiet-${stamp}`;
-  const noisy = `noisy-${stamp}`;
-  const cases = [{ query: "zz 不存在的词", expectedSourcePath: "wiki/x.md", category: "c" }];
-  try {
-    await saveKnowledgeEvalSet({ kbId: "wiki", evalSetId: quiet, cases });
-    await saveKnowledgeEvalSet({ kbId: "wiki", evalSetId: noisy, cases });
-    await runKnowledgeEval("wiki", quiet);
-    for (let i = 0; i < 101; i += 1) await runKnowledgeEval("wiki", noisy);
-    assert.equal((await listKnowledgeEvalRuns({ kbId: "wiki", evalSetId: quiet, limit: 500 })).length, 1);
-    assert.equal((await listKnowledgeEvalRuns({ kbId: "wiki", evalSetId: noisy, limit: 500 })).length, 100);
-  } finally {
-    await deleteKnowledgeEvalSet("wiki", quiet);
-    await deleteKnowledgeEvalSet("wiki", noisy);
-  }
+test("运行历史按评测集各自封顶,别的评测集刷屏不挤掉它", () => {
+  const noisy = Array.from({ length: 150 }, (_, i) => run(`memos-${i}`, null, { kbId: "memos", evalSetId: "memos-core" }));
+  const kept = capRunsPerSet([...noisy, run("wiki-old", 0.5)]);
+  assert.equal(kept.filter((r) => r.kbId === "memos").length, 100);
+  assert.equal(kept[0].runId, "memos-0", "留最近的,次序不变");
+  assert.equal(kept.at(-1).runId, "wiki-old");
 });
