@@ -16,20 +16,6 @@ RAG 分三层,三层的正解不同:
 
 ---
 
-## T1|wiki 全量工具化(用户 2026-08-12 拍板)
-
-所有 agent 角色可用 wiki 工具,内容**全量**给。实施取"按页全文"而非"整库每调":
-
-- [ ] `search_knowledge` 对 wiki 命中改返回**整页全文**(现为 500 字摘录)。子块定位、父块返回
-      = 父子分段的小语料退化形态;零重嵌零新索引。memos 维持摘录(单篇最大 55KB,整篇不可行)。
-- [ ] 评估补一个整页直取入口(list + fetch by path),供 agent 已知页名时跳过检索。
-- [x] **A5 已裁决(2026-08-12,72 调用实测)**:fullwiki 引用@1 75.0→83.3(+8.3pp)、kwCov +10.4、
-      零"说不足",但 **n=24 的 MDE=0.33 是效应的 4 倍(测不出)且成本 88×**(46,099 vs 522 tok/次)
-      → **不切,wiki 检索线保留,grounding 维持 top-4**。副产物(有价值的负结果):
-      retrieval12 全面差于 retrieval4(引用命中 66.7 vs 79.2)—— grounding 加宽有害,与扩池实测同构。
-- 依据:wiki 页均 4.2KB/最大 10KB(2026-08-12 实测);chunk 过碎病因是缺语境(独立复现:命题化
-  切分差 15-27%),整页返回直接治;检索本身零 headroom,不值得再动。
-
 ## T2|运行时记录库(用户 2026-08-12 拍板;设计定稿见本次会话)
 
 以合约-runID 为键的 append-only JSONL 台账,`agent_end` 终态时刻**一次 join 落盘**
@@ -115,3 +101,21 @@ pooling 物理封死)| contextual retrieval(违反本地跑;官方数字无独�
   `searchKb("wiki")`,建库唯一入口 `buildKbIndex("wiki")`(开机 reindex 与 `apply.wiki_reindex` 都改走它)。
   证据:`tests/wiki-single-entry.test.js` —— 检索消费者逐个断言 + 源扫描(`lib/knowledge` 之外零直调)。
 - **T6 种子 spec 死字段**(2026-12-22):`sources:["wiki"]` 删除;概览面 `sources` 仍输出数组(wiki 为空)。
+- **T1 wiki 全量工具化**(用户 2026-08-12 拍板;2026-12-22 实施)
+  - `search_knowledge` 对 wiki 命中返回**整页全文**(`content`),多个命中块同属一页只算一条,次序 = 首个命中块的名次;
+    用户库维持 500 字摘录(`excerpt`)。零重嵌、零新索引。归并后页数可少于 topK,**刻意不回填**
+    (加宽有害,见下条 A5 副产物)。索引陈旧(页已删)时退回该块摘录。
+  - 整页直取入口 = 新 FC 工具 `read_wiki`:不带 path 列页,带 path 取整页。越界防护是**白名单精确匹配**
+    (path 只与枚举出的页表做全等比较,从不参与拼路径),整页出口与索引同样脱敏。
+  - 顺带修:planner 的角色白名单漏列知识工具 —— `tools.allow` 点了名却每次被 before_tool_call 拦下,
+    "所有角色可用"此前不成立。
+  - 证据:`tests/wiki-pages.test.js`(`..`/绝对路径/其它盘符/UNC/目录链/反斜杠/NUL 全部取不到)、
+    `tests/knowledge-toolface.test.js`。**待测**:整页返回对答案引用/kwCov 的实际增益需 ollama + 真 agent,
+    本机未测;依据仍是下条的 2026-08-12 数据。
+  - **换机/存量部署需手工**:`openclaw.json`(不进 git)各 agent 的 `tools.allow` 加 `read_wiki`,模板已带。
+- **A5 裁决**(2026-08-12,72 调用实测):fullwiki 引用@1 75.0→83.3(+8.3pp)、kwCov +10.4、
+  零"说不足",但 **n=24 的 MDE=0.33 是效应的 4 倍(测不出)且成本 88×**(46,099 vs 522 tok/次)
+  → **不切,wiki 检索线保留,grounding 维持 top-4**。副产物(有价值的负结果):
+  retrieval12 全面差于 retrieval4(引用命中 66.7 vs 79.2)—— grounding 加宽有害,与扩池实测同构。
+  依据:wiki 页均 4.2KB/最大 10KB(2026-08-12 实测);chunk 过碎病因是缺语境(独立复现:命题化
+  切分差 15-27%),整页返回直接治;检索本身零 headroom,不值得再动。

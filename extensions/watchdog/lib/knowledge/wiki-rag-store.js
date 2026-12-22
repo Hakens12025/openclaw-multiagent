@@ -71,7 +71,7 @@ function splitOversize(text) {
 // （recall 评测实测：schema.md 对多条查询霸占 top 结果）。仅排除 wiki 根的这几个，子目录概念/决策页照常索引。
 const WIKI_META_PAGES = new Set(["index.md", "log.md", "schema.md", "status.md"]);
 
-async function readWikiPages() {
+export async function readWikiPages() {
   let entries = [];
   try {
     entries = await readdir(WIKI_DIR, { recursive: true, withFileTypes: true });
@@ -196,7 +196,7 @@ function buildChunkPlanFromPages(pages, { metadataRules = null, headingPrefix = 
 // 从 openclaw.json 取当前活着的密钥,交给 redactSecrets 的 extraSecrets 做字面量兜底 ——
 // 锚点规则管不了「- 当前值: <token>」这种中文标签后直接跟裸值的形态(实测残留 1 处,加这个后 0)。
 // best-effort:读不到就返回空数组,绝不阻断建库(锚点规则仍在)。不缓存:配置轮换后下次建库即生效。
-async function resolveExtraSecrets() {
+export async function resolveExtraSecrets() {
   try {
     const cfg = JSON.parse(await readFile(join(OC, "openclaw.json"), "utf8"));
     return [cfg?.gateway?.auth?.token, cfg?.hooks?.token]
