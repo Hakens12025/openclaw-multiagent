@@ -247,6 +247,7 @@ test("evaluateCollabToolMounting: named/blanket pass, missing named, roles witho
       { id: "worker", role: "executor", tools: { allow: ["read", "watchdog"] } },
       { id: "worker2", role: "executor", tools: { allow: ["read"] } },
       { id: "helper", role: "bridge", tools: { allow: ["read"] } },
+      { id: "odd", role: "constructor", tools: { allow: ["read"] } }, // 原型成员名 = 无要求,不抛
     ],
     requiredByRole,
   });
