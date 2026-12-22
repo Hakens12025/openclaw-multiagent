@@ -7,12 +7,12 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync, lstatSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, lstatSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { registerRuntimeAgents } from "../lib/agent/agent-identity.js";
-import { runtimeAgentConfigs } from "../lib/state.js";
+import { linkDirectory, runtimeAgentConfigs } from "../lib/state.js";
 import { cleanInbox } from "../lib/routing/mailbox/runtime-mailbox-transport.js";
 import { clearRuntimeDirectEnvelopeStores } from "../lib/routing/runtime-direct-envelope-queue.js";
 
@@ -29,12 +29,12 @@ test.afterEach(() => {
   while (tempRoots.length) rmSync(tempRoots.pop(), { recursive: true, force: true });
 });
 
-function setupLinkedInbox(prefix, agentId) {
+async function setupLinkedInbox(prefix, agentId) {
   const ws = makeTempDir(`${prefix}ws-`);
   const treeDir = makeTempDir(`${prefix}tree-`);
   writeFileSync(join(treeDir, "contract.json"), JSON.stringify({ id: "TC-TREE-CANON" }), "utf8");
   writeFileSync(join(treeDir, "note.md"), "canonical\n", "utf8");
-  symlinkSync(treeDir, join(ws, "inbox")); // 非设计态:本体 dir-level 链
+  await linkDirectory(treeDir, join(ws, "inbox")); // 非设计态:本体 dir-level 链
   registerRuntimeAgents({
     agents: { list: [{ id: agentId, role: "executor", workspace: ws, model: { primary: "demo/worker" } }] },
   });
@@ -43,7 +43,7 @@ function setupLinkedInbox(prefix, agentId) {
 
 test("cleanInbox:inbox 本体链 → 摘链恢复真目录,树内正本原封不动", async () => {
   const agentId = "worker-bodylink-clean";
-  const { ws, treeDir } = setupLinkedInbox("bodylink-clean-", agentId);
+  const { ws, treeDir } = await setupLinkedInbox("bodylink-clean-", agentId);
 
   await cleanInbox(agentId, logger, {});
 
@@ -55,7 +55,7 @@ test("cleanInbox:inbox 本体链 → 摘链恢复真目录,树内正本原封不
 
 test("clearRuntimeDirectEnvelopeStores:inbox 本体链 → 摘链恢复真目录,树内文件不被 rm", async () => {
   const agentId = "worker-bodylink-reset";
-  const { ws, treeDir } = setupLinkedInbox("bodylink-reset-", agentId);
+  const { ws, treeDir } = await setupLinkedInbox("bodylink-reset-", agentId);
   mkdirSync(join(treeDir, ".runtime-direct-envelope-queue"), { recursive: true });
   writeFileSync(join(treeDir, ".runtime-direct-envelope-queue", "contract-1-1-X.json"), "{}", "utf8");
 
@@ -72,7 +72,7 @@ test("clearRuntimeDirectEnvelopeStores:inbox 本体链 → 摘链恢复真目录
 
 test("inbox 快照撞悬链:悬挂条目跳过,健在条目物化,不整体中断", async () => {
   const { snapshotInboxToRunTree } = await import("../lib/lifecycle/run-tree-snapshot.js");
-  const { symlinkSync, readFileSync } = await import("node:fs");
+  const { readFileSync } = await import("node:fs");
   const agentId = "worker-danglingsnap";
   const ws = makeTempDir("danglingsnap-ws-");
   registerRuntimeAgents({
@@ -83,8 +83,8 @@ test("inbox 快照撞悬链:悬挂条目跳过,健在条目物化,不整体中�
   writeFileSync(join(inboxDir, "contract.json"), JSON.stringify({ id: "TC-DSNAP" }), "utf8");
   const healthyTarget = makeTempDir("danglingsnap-healthy-");
   writeFileSync(join(healthyTarget, "brief.md"), "content\n", "utf8");
-  symlinkSync(healthyTarget, join(inboxDir, "upstream", "healthy"));
-  symlinkSync(join(ws, "gone-target"), join(inboxDir, "upstream", "dangling")); // 悬链
+  await linkDirectory(healthyTarget, join(inboxDir, "upstream", "healthy"));
+  await linkDirectory(join(ws, "gone-target"), join(inboxDir, "upstream", "dangling")); // 悬链
 
   const lineage = { threadId: "t-dsnap", runId: "r-1-dsnap" };
   const result = await snapshotInboxToRunTree({ lineage, contractId: "TC-DSNAP", agentId, inboxDir });

@@ -13,7 +13,7 @@ import * as beforeToolCallHook from "../hooks/before-tool-call.js";
 import { registerRuntimeAgents } from "../lib/agent/agent-identity.js";
 import { evaluateDeclaredSandboxGuard } from "../lib/security/declared-sandbox-guard.js";
 import { createTrackingState } from "../lib/session/session-bootstrap.js";
-import { runtimeAgentConfigs } from "../lib/state.js";
+import { IS_WINDOWS, runtimeAgentConfigs, toSlashPath } from "../lib/state.js";
 import { clearTrackingStore, rememberTrackingState } from "../lib/store/tracker-store.js";
 
 const logger = { info() {}, warn() {}, error() {} };
@@ -64,6 +64,35 @@ function registerExecutor(agentId, workspace) {
     },
   });
 }
+
+function execBlocked(root, command) {
+  const verdict = evaluateDeclaredSandboxGuard({
+    automationContext: { harness: { moduleConfig: { "guard.scope": { allowedWorkspaceRoots: [root] } } } },
+    toolName: "exec",
+    params: { command },
+  });
+  return verdict?.block === true;
+}
+
+test("guard.scope exec:首词必须真在 root 内,不是只有相同前缀", () => {
+  const root = join(tmpdir(), "sandbox-exec-root");
+  assert.equal(execBlocked(root, join(root, "run.sh")), false);
+  assert.equal(execBlocked(root, `${join(root, "bin", "run.sh")} --flag ../x`), false, "只判首词,参数不判");
+  assert.equal(execBlocked(root, `${root}-evil/run.sh`), true, "<root>-evil 只是前缀相同");
+  assert.equal(execBlocked(root, `${root}/../run.sh`), true, "经 .. 出 root");
+  assert.equal(execBlocked(root, "node run.js"), true, "不以 root 开头");
+});
+
+test("guard.scope exec(Windows):大小写与分隔符的别种拼写同判,逃逸照拦", { skip: !IS_WINDOWS && "Windows 路径拼写" }, () => {
+  const root = join(tmpdir(), "sandbox-exec-root");
+  for (const spelling of [root.toUpperCase(), root.toLowerCase(), toSlashPath(root)]) {
+    assert.equal(execBlocked(root, `${spelling}/run.cmd`), false, spelling);
+    assert.equal(execBlocked(root, `${spelling}\\run.cmd arg`), false, spelling);
+    assert.equal(execBlocked(root, `${spelling}-evil\\run.cmd`), true, spelling);
+    assert.equal(execBlocked(root, `${spelling}\\..\\run.cmd`), true, spelling);
+  }
+  assert.equal(execBlocked(root, `\\\\localhost\\${root.replace(":", "$")}\\run.cmd`), true, "UNC 拼写不算 root");
+});
 
 test("guard.tool_access:白名单外工具必拦,白名单内放行", async () => {
   const ws = makeTempDir("sandbox-tool-access-");

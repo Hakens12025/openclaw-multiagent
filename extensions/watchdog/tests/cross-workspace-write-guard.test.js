@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { homedir } from "node:os";
 import { join } from "node:path";
 
 import * as beforeToolCallHook from "../hooks/before-tool-call.js";
@@ -74,7 +75,7 @@ test("write into another agent's workspace is blocked with a positive relative-p
   const { sessionKey } = setupWorkerSession({ agentId });
   const handler = buildHandler();
 
-  const foreignPath = join(process.env.HOME, ".openclaw", "workspaces", "planner", "outbox", "notes.md");
+  const foreignPath = join(homedir(), ".openclaw", "workspaces", "planner", "outbox", "notes.md");
   const result = await handler(
     { toolName: "write", params: { file_path: foreignPath, content: "hello" } },
     { agentId, sessionKey },
@@ -99,7 +100,7 @@ test("edit into another agent's workspace is blocked too", async () => {
     {
       toolName: "edit",
       params: {
-        file_path: join(process.env.HOME, ".openclaw", "workspaces", "reviewer1", "inbox", "contract.json"),
+        file_path: join(homedir(), ".openclaw", "workspaces", "reviewer1", "inbox", "contract.json"),
         new_string: "x",
       },
     },
@@ -126,7 +127,7 @@ test("write inside the agent's own workspace stays allowed", async () => {
 test("writing the declared contract.output is allowed even when it lives in another agent's workspace", async () => {
   const agentId = `worker-contract-out-${Date.now()}`;
   const contractOutput = join(
-    process.env.HOME, ".openclaw", "workspaces", "controller", "output", "TC-cross-ws-guard.md",
+    homedir(), ".openclaw", "workspaces", "controller", "output", "TC-cross-ws-guard.md",
   );
   const { sessionKey } = setupWorkerSession({ agentId, contractOutput });
   const handler = buildHandler();

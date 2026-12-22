@@ -3,7 +3,7 @@
 // 形态:①真目录 ②邮箱软链进树(合约轮) ③上游链(只读别名) ④缺席 ⑤mode 方向性。
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -13,7 +13,7 @@ import { resolvePhysicalWorkspacePath } from "../lib/state.js";
 
 // 谓词契约:目标必须已物理化(生产端=守卫链 resolvedInputPath)。
 const phys = (p) => resolvePhysicalWorkspacePath(p);
-import { runtimeAgentConfigs } from "../lib/state.js";
+import { linkDirectory, runtimeAgentConfigs } from "../lib/state.js";
 
 const tempRoots = [];
 function makeTempDir(prefix) {
@@ -57,8 +57,8 @@ test("形态②邮箱软链进树(合约轮):链目标的物理落点在域内�
   mkdirSync(treeOutbox, { recursive: true });
   mkdirSync(treeInbox, { recursive: true });
   writeFileSync(join(treeOutbox, "brief.md"), "自己写的\n");
-  symlinkSync(treeOutbox, join(ws, "outbox"), "dir");
-  symlinkSync(treeInbox, join(ws, "inbox"), "dir");
+  await linkDirectory(treeOutbox, join(ws, "outbox"));
+  await linkDirectory(treeInbox, join(ws, "inbox"));
   const domain = await resolveAgentDomain("dom-sym");
   // 物理落点(树内)与词法拼写(ws 下)都在域内
   assert.equal(isInAgentDomain(domain, phys(join(treeOutbox, "brief.md")), { mode: "read" }), true, "树内物理 outbox 文件在读域");
@@ -78,7 +78,7 @@ test("形态③上游链:目标(产者树 outbox)在读域、恒不在写域;isO
   const producerOutbox = join(producerTree, "participants", "producer", "outbox-TC-2");
   mkdirSync(producerOutbox, { recursive: true });
   writeFileSync(join(producerOutbox, "report.md"), "上游正本\n");
-  symlinkSync(producerOutbox, join(ws, "inbox", "upstream", "producer"), "dir");
+  await linkDirectory(producerOutbox, join(ws, "inbox", "upstream", "producer"));
   const domain = await resolveAgentDomain("dom-up");
   const target = join(producerOutbox, "report.md");
   assert.equal(isInAgentDomain(domain, phys(target), { mode: "read" }), true, "上游链目标在读域");

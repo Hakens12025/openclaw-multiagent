@@ -4,7 +4,7 @@ import { readFile, readdir, lstat, mkdir, unlink, rm, cp, mkdtemp } from "node:f
 import { dirname, join, relative } from "node:path";
 import { homedir, tmpdir } from "node:os";
 import http from "node:http";
-import { agentWorkspace } from "../state.js";
+import { agentWorkspace, isInsidePath } from "../state.js";
 import {
   AGENT_ROLE,
   listAgentIdsByRole,
@@ -276,12 +276,11 @@ export async function ensurePreservedWorkspaceSnapshot({ dirs = null } = {}) {
       if (files.length === 0) {
         continue;
       }
-      // OC 外的源目录(自定义 workspace/测试沙箱):relative 会带 .. 逃出快照根,
+      // OC 外的源目录(自定义 workspace/测试沙箱):relative 会逃出快照根(异盘符时干脆是绝对路径),
       // 改用编码绝对路径,快照必须整体落在快照根内。
-      const rel = relative(OC, sourceDir);
-      const backupDir = rel.startsWith("..")
-        ? join(root, "external", sourceDir.replaceAll("/", "__"))
-        : join(root, rel);
+      const backupDir = isInsidePath(sourceDir, OC)
+        ? join(root, relative(OC, sourceDir))
+        : join(root, "external", sourceDir.replace(/[\\/:]/g, "__"));
       await mkdir(dirname(backupDir), { recursive: true });
       await cp(sourceDir, backupDir, { recursive: true, force: true });
       entries.push({ sourceDir, backupDir });

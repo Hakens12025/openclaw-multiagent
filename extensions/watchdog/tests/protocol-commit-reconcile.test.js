@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, readFile, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import * as afterToolCallHook from "../hooks/after-tool-call.js";
@@ -21,6 +21,7 @@ import { clearAllSessions } from "../lib/runtime/execution-hard-stop-registry.js
 import {
   OC,
   agentWorkspace,
+  linkDirectory,
   runtimeAgentConfigs,
   taskHistory,
 } from "../lib/state.js";
@@ -322,7 +323,7 @@ test("canonical outbox commit follows workspace symlink aliases used by real wor
   await mkdir(inboxDir, { recursive: true });
   await mkdir(outboxDir, { recursive: true });
   await mkdir(controllerOutputDir, { recursive: true });
-  await symlink(join("workspaces", workerId), aliasedWorkspaceDir).catch((error) => {
+  await linkDirectory(workspaceDir, aliasedWorkspaceDir).catch((error) => {
     if (error?.code !== "EEXIST") throw error;
   });
 
@@ -784,7 +785,7 @@ test("canonical outbox commit recognizes workspace symlink alias paths before th
   clearAllSessionProgress();
 
   await mkdir(outboxDir, { recursive: true });
-  await symlink(join("workspaces", workerId), aliasedWorkspaceDir).catch((error) => {
+  await linkDirectory(workspaceDir, aliasedWorkspaceDir).catch((error) => {
     if (error?.code !== "EEXIST") throw error;
   });
 

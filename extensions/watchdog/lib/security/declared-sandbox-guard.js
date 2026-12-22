@@ -12,21 +12,23 @@
 // 顺手修复(裁决内):原实现配置侧 uniqueTools 小写归一、判定侧裸 includes,
 // 大小写不对称——tool_access 判定改为大小写不敏感。
 
-import { resolve, sep } from "node:path";
+import { resolve } from "node:path";
 
 import { normalizeRecord } from "../core/normalize.js";
-import { normalizeToolPath, resolvePhysicalWorkspacePath } from "../state.js";
+import { IS_WINDOWS, isInsidePath, normalizeToolPath, resolvePhysicalWorkspacePath, toSlashPath } from "../state.js";
 
 const EXEC_TOOL_PATTERN = /^(exec|Bash)$/i;
 const SCOPE_TARGET_TOOL_PATTERN = /^(write|Write|edit|Edit|exec|Bash)$/i;
 
-// 与 hooks/before-tool-call.js 的 isInsidePath 同判定(同一坐标系内前缀包含)。
-function isInsidePath(targetPath, allowedPath) {
-  if (!targetPath || !allowedPath) return false;
-  const resolvedTargetPath = resolve(targetPath);
-  const resolvedAllowedPath = resolve(allowedPath);
-  return resolvedTargetPath === resolvedAllowedPath
-    || resolvedTargetPath.startsWith(`${resolvedAllowedPath}${sep}`);
+// exec 目标的词法域判定:命令串必须以 root 的字面拼写开头,且首词解析后仍在 root 内 ——
+// 只比前缀会放过 <root>-evil/x 与 <root>/../x。Windows 上同一路径有大小写与两种分隔符的拼写,
+// 归一后再比字面。
+function isExecCommandInsideRoot(command, root) {
+  const rootPath = normalizeToolPath(root);
+  const spelling = (value) => (IS_WINDOWS ? toSlashPath(value).toLowerCase() : value);
+  if (!spelling(command).startsWith(spelling(rootPath))) return false;
+  const restOfFirstWord = /^\S*/.exec(command.slice(rootPath.length))[0];
+  return isInsidePath(`${rootPath}${restOfFirstWord}`, rootPath);
 }
 
 function readModuleConfig(automationContext, moduleId) {
@@ -64,7 +66,7 @@ export function evaluateDeclaredSandboxGuard({
   if (allowedRoots && SCOPE_TARGET_TOOL_PATTERN.test(toolName)) {
     // File tools judge the same physicalized path as the rest of the guard
     // chain, against physicalized roots. exec/Bash carries a command string,
-    // not a path — it keeps the lexical prefix check only: Bash-mediated
+    // not a path — it keeps a lexical check of its first word only: Bash-mediated
     // disk writes are NOT covered by this or any other path guard here.
     const isExecCommand = EXEC_TOOL_PATTERN.test(toolName);
     const targetPath = isExecCommand
@@ -76,7 +78,7 @@ export function evaluateDeclaredSandboxGuard({
     // While those are real dirs (or absent) the extra anchors collapse
     // inside the physical root, so the set is behavior-neutral.
     const matchesRoot = (root) => {
-      if (isExecCommand) return targetPath.startsWith(normalizeToolPath(root));
+      if (isExecCommand) return isExecCommandInsideRoot(targetPath, root);
       const lexicalRoot = resolve(normalizeToolPath(root));
       return [
         resolvePhysicalWorkspacePath(lexicalRoot),

@@ -8,7 +8,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, writeFile, symlink, readdir, readFile, lstat, rm, utimes } from "node:fs/promises";
+import { mkdir, writeFile, readdir, readFile, lstat, rm, utimes } from "node:fs/promises";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,6 +26,7 @@ import { ensureMailboxDirs, healDanglingMailboxDir } from "../lib/routing/mailbo
 import { collectOutbox } from "../lib/routing/mailbox/runtime-mailbox.js";
 import { clearMailboxDirSurface } from "../lib/admin/runtime-admin.js";
 import { ensurePreservedWorkspaceSnapshot, restorePreservedWorkspaceState } from "../lib/formal-runtime/infra.js";
+import { linkDirectory } from "../lib/state.js";
 
 const silentLogger = { info() {}, warn() {}, error() {} };
 const sandbox = mkdtempSync(join(tmpdir(), "batch4-symlink-"));
@@ -82,9 +83,9 @@ test("①GC 摘链:指向待删 run 的 workspace 链摘除并恢复真目录,�
 
   const ws = wsFor(agentId);
   await mkdir(join(ws, "inbox", "upstream"), { recursive: true });
-  await symlink(outboxCanon, join(ws, "outbox"));
-  await symlink(inboxSnapCanon, join(ws, "inbox", "upstream", "pkg"));
-  await symlink(outsideTarget, join(ws, "inbox", "upstream", "other"));
+  await linkDirectory(outboxCanon, join(ws, "outbox"));
+  await linkDirectory(inboxSnapCanon, join(ws, "inbox", "upstream", "pkg"));
+  await linkDirectory(outsideTarget, join(ws, "inbox", "upstream", "other"));
 
   await pruneTerminalContracts({ logger: silentLogger, now: FUTURE });
 
@@ -105,7 +106,7 @@ test("②悬链自愈:ensureMailboxDirs/collectOutbox 遇悬链不炸并恢复�
   registerSandboxAgents([agentId]);
   const ws = wsFor(agentId);
   await mkdir(ws, { recursive: true });
-  await symlink(join(sandbox, "gone", "outbox-x"), join(ws, "outbox")); // 目标不存在=悬链
+  await linkDirectory(join(sandbox, "gone", "outbox-x"), join(ws, "outbox")); // 目标不存在=悬链
 
   await ensureMailboxDirs(silentLogger, []);
   const ensuredStat = await lstat(join(ws, "outbox"));
@@ -113,7 +114,7 @@ test("②悬链自愈:ensureMailboxDirs/collectOutbox 遇悬链不炸并恢复�
   assert.equal(ensuredStat.isDirectory(), true, "ensureMailboxDirs 应恢复真目录");
 
   await rm(join(ws, "outbox"), { recursive: true, force: true });
-  await symlink(join(sandbox, "gone2", "outbox-y"), join(ws, "outbox"));
+  await linkDirectory(join(sandbox, "gone2", "outbox-y"), join(ws, "outbox"));
   const result = await collectOutbox(agentId, silentLogger);
   assert.equal(result.collected, false, "自愈后的空 outbox 照常返回未采集");
   const healedStat = await lstat(join(ws, "outbox"));
@@ -123,7 +124,7 @@ test("②悬链自愈:ensureMailboxDirs/collectOutbox 遇悬链不炸并恢复�
   const aliveTarget = join(sandbox, "alive-target");
   await mkdir(aliveTarget, { recursive: true });
   await rm(join(ws, "outbox"), { recursive: true, force: true });
-  await symlink(aliveTarget, join(ws, "outbox"));
+  await linkDirectory(aliveTarget, join(ws, "outbox"));
   assert.equal(await healDanglingMailboxDir(join(ws, "outbox"), silentLogger, agentId), false);
   assert.equal((await lstat(join(ws, "outbox"))).isSymbolicLink(), true, "目标健在的链必须原样保留");
 });
@@ -133,7 +134,7 @@ test("③reset 清理面 lstat 化:链下只摘链本体(树内文件原封),真
   await mkdir(treeHome, { recursive: true });
   await writeFile(join(treeHome, "canon.md"), "canon", "utf8");
   const linkDir = join(sandbox, "reset", "outbox");
-  await symlink(treeHome, linkDir);
+  await linkDirectory(treeHome, linkDir);
 
   const linkResult = await clearMailboxDirSurface(linkDir);
   assert.equal(linkResult.unlinkedSymlink, true, "链分支应只摘链本体");
@@ -162,7 +163,7 @@ test("④preserve/restore 对链跳过:快照不进链,恢复不回灌链,树内
   await mkdir(treeHome, { recursive: true });
   await writeFile(join(treeHome, "canon.md"), "canon", "utf8");
   const linkDir = join(sandbox, "preserve", "link-outbox");
-  await symlink(treeHome, linkDir);
+  await linkDirectory(treeHome, linkDir);
 
   const snapshot = await ensurePreservedWorkspaceSnapshot({ dirs: [realDir, linkDir] });
   assert.equal(snapshot.entries.length, 1, "链目录不得进入快照");

@@ -4,7 +4,7 @@
 import { unlink } from "node:fs/promises";
 import { basename, join } from "node:path";
 import {
-  HOME, MAX_RECENT_TOOL_EVENTS, TOOL_CALLS_WINDOW_SIZE, resolveWorkspacePath,
+  HOME, MAX_RECENT_TOOL_EVENTS, TOOL_CALLS_WINDOW_SIZE, resolveWorkspacePath, toSlashPath,
   agentWorkspace,
 } from "../lib/state.js";
 import {
@@ -196,7 +196,7 @@ export function register(api, logger) {
     // 失效、并给信封缺席竞态添了一把火。
     if (/^(read|Read)$/i.test(toolName) && !isToolOutcomeError(event)) {
       const readPath = String(params.file_path ?? params.path ?? "").replace(/^~/, HOME);
-      if (readPath.includes("deliveries/") && readPath.endsWith(".json")) {
+      if (toSlashPath(readPath).includes("deliveries/") && readPath.endsWith(".json")) {
         setTimeout(async () => {
           try {
             await unlink(readPath);

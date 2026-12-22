@@ -3,13 +3,13 @@
 // 含 dotfiles、默认 500 条上限;grep 返回 `路径:行号: 命中行`、默认 100 条上限。
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { registerRuntimeAgents } from "../lib/agent/agent-identity.js";
 import { buildDiscoveryTools, listDiscoveryToolNames } from "../lib/system-action/discovery-toolface.js";
-import { runtimeAgentConfigs } from "../lib/state.js";
+import { linkDirectory, runtimeAgentConfigs } from "../lib/state.js";
 
 const tempRoots = [];
 function makeTempDir(prefix) {
@@ -157,7 +157,7 @@ test("grep:相对 path 按 agent 工作区解析;node_modules/.git 与符号链�
   mkdirSync(join(ws, ".git"));
   writeFileSync(join(ws, ".git", "config"), "needle in git\n");
   writeFileSync(join(outside, "leak.md"), "needle outside\n");
-  symlinkSync(outside, join(ws, "linked-outside"));
+  await linkDirectory(outside, join(ws, "linked-outside"));
 
   const { grep } = buildTools("worker-discovery-gscope");
 

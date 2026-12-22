@@ -15,7 +15,7 @@ import { getAgentRole } from "../lib/agent/agent-identity.js";
 import { getToolRestrictions } from "../lib/security/capability-preset-registry.js";
 import { isExposedCollabToolForRole } from "../lib/system-action/system-action-role-policy.js";
 import { isExposedPlatformServiceTool } from "../lib/system-action/platform-service-tools.js";
-import { OC, agentWorkspace, normalizeToolPath, resolveAgentGuardAnchors, resolvePhysicalWorkspacePath, resolveWorkspacePath, runtimeAgentConfigs } from "../lib/state.js";
+import { OC, agentWorkspace, isInsidePath, isUncPath, normalizeToolPath, resolveAgentGuardAnchors, resolvePhysicalWorkspacePath, resolveWorkspacePath, runtimeAgentConfigs } from "../lib/state.js";
 import { classifyRuntimeControlPayload } from "../lib/delivery/runtime-user-facing-output.js";
 import { parseAgentContractSessionKey } from "../lib/session/session-keys.js";
 import { readCachedContractSnapshotById } from "../lib/store/contract-store.js";
@@ -34,14 +34,6 @@ const WRITE_TOOL_PATTERN = /^(write|Write|create|Create)$/i;
 const WEB_SEARCH_TOOL_PATTERN = /^(web_search|websearch)$/i;
 const WEB_FETCH_TOOL_PATTERN = /^(web_fetch|webfetch)$/i;
 const normalizePath = normalizeToolPath;
-
-function isInsidePath(targetPath, allowedPath) {
-  if (!targetPath || !allowedPath) return false;
-  const resolvedTargetPath = resolve(targetPath);
-  const resolvedAllowedPath = resolve(allowedPath);
-  return resolvedTargetPath === resolvedAllowedPath
-    || resolvedTargetPath.startsWith(`${resolvedAllowedPath}${sep}`);
-}
 
 async function pathExists(filePath) {
   if (!filePath) return false;
@@ -325,6 +317,8 @@ async function evaluateBeforeToolCall(event, ctx, logger) {
     // and the declared contract.output stays allowed even
     // when it lives under another agent's workspace. Bash-mediated writes are
     // outside this path guard, same as every other path guard in this file.
+    // A UNC target outside the own workspace is refused as well: it may be a
+    // second name for one of the forbidden directories (see isUncPath).
     if (WRITE_TOOL_PATTERN.test(toolName) || EDIT_TOOL_PATTERN.test(toolName)) {
       const target = resolvedInputPath;
       // Anchors physicalized to match the physical target (same coordinate system).
@@ -350,6 +344,7 @@ async function evaluateBeforeToolCall(event, ctx, logger) {
         && !isInsideOwnWorkspace(target)
         && (isInsidePath(target, workspacesRoot)
           || lexicalForeignWorkspaceHit
+          || isUncPath(target)
           || [...runtimeAgentConfigs.keys()].some((otherId) => otherId !== agentId
             && resolveAgentGuardAnchors(otherId).some((anchor) => isInsidePath(target, anchor))))
       ) {

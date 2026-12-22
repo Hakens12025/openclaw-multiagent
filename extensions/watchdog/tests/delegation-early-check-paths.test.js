@@ -46,5 +46,5 @@ test("local workspace output paths stay themselves — no alias remap to contrac
   });
 
   assert.notEqual(resolved, contractOutput);
-  assert.match(resolved, /output\/TC-early-check\.md$/u);
+  assert.equal(resolved, join(agentWorkspace("contractor"), "output", "TC-early-check.md"));
 });

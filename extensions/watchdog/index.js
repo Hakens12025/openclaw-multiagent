@@ -4,8 +4,8 @@
 import { readdir, readFile, stat, unlink, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  OC, HOME,
-  cfg, setApiRef, agentWorkspace,
+  OC,
+  cfg, setApiRef, agentWorkspace, expandHomePath,
   loadState,
 } from "./lib/state.js";
 import { kernelLease } from "./lib/core/kernel-lease.js";
@@ -148,9 +148,7 @@ async function loadAgentCards(logger) {
   clearAgentCards();
   for (const agentId of listRuntimeAgentIds()) {
     const runtimeAgent = getRuntimeAgentConfig(agentId);
-    const ws = runtimeAgent?.workspace
-      ? runtimeAgent.workspace.replace(/^~(?=\/|$)/, HOME)
-      : join(OC, `workspaces/${agentId}`);
+    const ws = expandHomePath(runtimeAgent?.workspace) || join(OC, `workspaces/${agentId}`);
     const paths = [
       join(ws, "agent-card.json"),
       join(OC, "workspaces", "_configs", `${agentId}-agent-card.json`),

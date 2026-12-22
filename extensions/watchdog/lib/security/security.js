@@ -1,16 +1,18 @@
 // lib/security/security.js — Security checks for before_tool_call
 
+import { isAbsolute } from "node:path";
+
 import { isBridgeAgent } from "../agent/agent-identity.js";
-import { HOME, resolvePhysicalWorkspacePath } from "../state.js";
+import { HOME, IS_WINDOWS, resolvePhysicalWorkspacePath } from "../state.js";
 
 const SENSITIVE_PATH_PATTERNS = [
   /openclaw\.json/i,
   /\.env(?:\.[A-Za-z0-9_-]+)?$/i,
   /credentials/i,
   /api[_-]?key/i,
-  /\.ssh\//i,
+  /\.ssh[\\/]/i,
   /id_rsa/i,
-  /\.gnupg\//i,
+  /\.gnupg[\\/]/i,
 ];
 
 const API_KEY_PATTERNS = [
@@ -28,7 +30,12 @@ const READ_TOOL_PATTERN = /^(read|Read|cat|head|tail)$/i;
 const DISCOVERY_TOOL_PATTERN = /^(ls|grep)$/i;
 const WRITE_TOOL_PATTERN = /^(write|Write|edit|Edit|create|Create|append|Append|apply_patch|multi_edit|move|Move|copy|Copy)$/i;
 const EXEC_TOOL_PATTERN = /^(exec|Exec|Bash)$/i;
-const SENSITIVE_ENV_VAR_PATTERN = /\$(?:\{)?(?:OPENCLAW(?:_CONFIG|_JSON)?|GATEWAY_TOKEN|API_KEY|DASHSCOPE_API_KEY|GITHUB_TOKEN|SSH_[A-Z_]*|GPG_[A-Z_]*|CREDENTIALS?)(?:\})?/i;
+// 引用写法随 shell:POSIX 是 $NAME / ${NAME};Windows 上另有 cmd 的 %NAME% 与 PowerShell 的 $env:NAME / ${env:NAME}。
+const ENV_VAR_REFERENCE = IS_WINDOWS ? "(?:\\$\\{?(?:env:)?|%)" : "\\$\\{?";
+const SENSITIVE_ENV_VAR_PATTERN = new RegExp(
+  `${ENV_VAR_REFERENCE}(?:OPENCLAW(?:_CONFIG|_JSON)?|GATEWAY_TOKEN|API_KEY|DASHSCOPE_API_KEY|GITHUB_TOKEN|SSH_[A-Z_]*|GPG_[A-Z_]*|CREDENTIALS?)`,
+  "i",
+);
 
 function expandHome(value) {
   return String(value || "").replace(/^~/, HOME);
@@ -103,7 +110,7 @@ function extractToolPaths(params) {
   // guards' shared limits: Bash-mediated writes and the check→write TOCTOU
   // window are outside this check.
   const physicalPaths = rawPaths
-    .filter((candidatePath) => candidatePath.startsWith("/"))
+    .filter((candidatePath) => isAbsolute(candidatePath))
     .map((candidatePath) => resolvePhysicalWorkspacePath(candidatePath));
   return [...new Set([...rawPaths, ...physicalPaths])].filter(Boolean);
 }

@@ -1,14 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import * as beforeToolCallHook from "../hooks/before-tool-call.js";
 import { registerRuntimeAgents } from "../lib/agent/agent-identity.js";
 import { persistContractById } from "../lib/contract/contracts.js";
 import { createTrackingState } from "../lib/session/session-bootstrap.js";
-import { agentWorkspace, runtimeAgentConfigs } from "../lib/state.js";
+import { agentWorkspace, linkDirectory, runtimeAgentConfigs } from "../lib/state.js";
 import { clearTrackingStore, rememberTrackingState } from "../lib/store/tracker-store.js";
 import { CONTROL_PLANE_PATHS } from "../lib/control-plane/control-plane-paths.js";
 
@@ -461,7 +461,7 @@ test("contract-backed session cannot read another agent inbox as contract truth"
     {
       toolName: "read",
       params: {
-        path: join(process.env.HOME, ".openclaw", "workspaces", "controller", "inbox", "contract.json"),
+        path: join(homedir(), ".openclaw", "workspaces", "controller", "inbox", "contract.json"),
       },
     },
     {
@@ -580,7 +580,7 @@ test("contract-backed session reads its own upstream through the staged tree lin
     await mkdir(treeOutbox, { recursive: true });
     await writeFile(join(treeOutbox, "report.md"), "上游正本", "utf8");
     await mkdir(join(agentWorkspace(agentId), "inbox", "upstream"), { recursive: true });
-    await symlink(treeOutbox, join(agentWorkspace(agentId), "inbox", "upstream", "planner"), "dir");
+    await linkDirectory(treeOutbox, join(agentWorkspace(agentId), "inbox", "upstream", "planner"));
     buildUpstreamLinkFixtureState({ agentId, sessionKey });
 
     const { api, getHandler } = createHookApi();
@@ -623,7 +623,7 @@ test("planner reads its own upstream link target while unlinked tree paths stay 
     await mkdir(foreignOutbox, { recursive: true });
     await writeFile(join(foreignOutbox, "secret.md"), "别人的树产物", "utf8");
     await mkdir(join(agentWorkspace(agentId), "inbox", "upstream"), { recursive: true });
-    await symlink(treeOutbox, join(agentWorkspace(agentId), "inbox", "upstream", "worker"), "dir");
+    await linkDirectory(treeOutbox, join(agentWorkspace(agentId), "inbox", "upstream", "worker"));
     buildUpstreamLinkFixtureState({ agentId, sessionKey });
 
     const { api, getHandler } = createHookApi();
@@ -1031,7 +1031,7 @@ test("contract-backed session blocks runtime_result writes outside the current w
     {
       toolName: "write",
       params: {
-        file_path: join(process.env.HOME, ".openclaw", "workspaces", "controller", "outbox", "runtime_result.json"),
+        file_path: join(homedir(), ".openclaw", "workspaces", "controller", "outbox", "runtime_result.json"),
         content: "{\"status\":\"success\"}",
       },
     },

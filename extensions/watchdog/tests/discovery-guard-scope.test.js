@@ -6,13 +6,13 @@
 // (含 inbox/outbox + 无 path=工作区根),但出了工作区仍拦(系统面/别的 agent)。
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import * as beforeToolCallHook from "../hooks/before-tool-call.js";
 import { registerRuntimeAgents } from "../lib/agent/agent-identity.js";
-import { runtimeAgentConfigs } from "../lib/state.js";
+import { linkDirectory, runtimeAgentConfigs } from "../lib/state.js";
 import { clearTrackingStore } from "../lib/store/tracker-store.js";
 
 const logger = { info() {}, warn() {}, error() {} };
@@ -87,8 +87,8 @@ test("planner(scope=workspace):合约轮软链化邮箱照样放行——规则�
   mkdirSync(treeInbox, { recursive: true });
   writeFileSync(join(treeOutbox, "brief.md"), "planner 自己写的\n");
   writeFileSync(join(treeInbox, "contract.json"), "{}\n");
-  symlinkSync(treeOutbox, join(ws, "outbox"), "dir");
-  symlinkSync(treeInbox, join(ws, "inbox"), "dir");
+  await linkDirectory(treeOutbox, join(ws, "outbox"));
+  await linkDirectory(treeInbox, join(ws, "inbox"));
 
   const handler = hook();
   const ctx = { agentId, sessionKey: `agent:${agentId}:main` };

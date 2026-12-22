@@ -1,6 +1,6 @@
 import { lstat, mkdir, readdir, readFile, readlink, rm, stat, unlink } from "node:fs/promises";
-import { dirname, join, resolve, sep } from "node:path";
-import { agentWorkspace, atomicWriteFile } from "../state.js";
+import { dirname, join, resolve } from "node:path";
+import { agentWorkspace, atomicWriteFile, isInsidePath } from "../state.js";
 import { listRuntimeAgentIds } from "../agent/agent-identity.js";
 import { clearContractStore, listTreeContractPaths } from "../store/contract-store.js";
 import { rebuildContractIndex, resolveThreadsRoot } from "../archive/thread-tree-store.js";
@@ -380,7 +380,6 @@ async function listDirectoryNames(parent) {
 // 真目录期无链,全程 no-op。
 async function unlinkWorkspaceLinksInto(targetRoot, logger) {
   const rootExact = resolve(targetRoot);
-  const rootPrefix = rootExact + sep;
   const removed = [];
   for (const agentId of listRuntimeAgentIds()) {
     const ws = agentWorkspace(agentId);
@@ -396,7 +395,7 @@ async function unlinkWorkspaceLinksInto(targetRoot, logger) {
         const linkStat = await lstat(candidate);
         if (!linkStat.isSymbolicLink()) continue;
         const target = resolve(dirname(candidate), await readlink(candidate));
-        if (target !== rootExact && !target.startsWith(rootPrefix)) continue; // 目标在待删目录外的链不动
+        if (!isInsidePath(target, rootExact)) continue; // 目标在待删目录外的链不动
         await unlink(candidate);
         await mkdir(candidate, { recursive: true });
         removed.push(candidate);

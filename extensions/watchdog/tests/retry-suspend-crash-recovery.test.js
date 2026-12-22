@@ -1,6 +1,8 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 
+import { isInsidePath } from "../lib/state/state-file-utils.js";
+
 const qqTypingStopCalls = [];
 const wakeCalls = [];
 const writtenFiles = [];
@@ -16,6 +18,7 @@ mock.module("../lib/state.js", {
       writtenFiles.push({ path, content });
     },
     CONTRACTS_DIR: "/tmp/contracts",
+    isInsidePath,
     // 批② 迁树:crash-recovery → contract-store/thread-tree-store 现在经 state.js
     // 要 withLock;mock 版直通执行(单测无并发)
     withLock: async (_key, fn) => fn(),

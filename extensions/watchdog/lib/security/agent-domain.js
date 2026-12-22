@@ -17,10 +17,11 @@
 // 悬链取目标、跳数封顶);锚与目标必须同坐标系。诚实边界同守卫链:Bash/exec 绕过
 // 路径守卫,hook 检查与工具落盘之间有 TOCTOU 窗——纵深防御,非硬安全边界。
 import { lstat, readdir, readlink } from "node:fs/promises";
-import { dirname, join, resolve, sep } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 import {
   agentWorkspace,
+  isInsidePath,
   resolveAgentGuardAnchors,
   resolvePhysicalWorkspacePath,
 } from "../state.js";
@@ -29,14 +30,6 @@ export const DOMAIN_ANCHOR_MODE = Object.freeze({
   RW: "rw", // 自己的工作区面:读写皆可(树店写屏障等上层不变量另行收紧)
   R: "r",   // 授权别名面(上游链目标):只读
 });
-
-export function isInsidePath(targetPath, allowedPath) {
-  if (!targetPath || !allowedPath) return false;
-  const resolvedTargetPath = resolve(targetPath);
-  const resolvedAllowedPath = resolve(allowedPath);
-  return resolvedTargetPath === resolvedAllowedPath
-    || resolvedTargetPath.startsWith(`${resolvedAllowedPath}${sep}`);
-}
 
 // 上游别名锚:本 agent inbox/upstream/ 下的目录级链是平台 staging 落的授权别名
 // (copyUpstreamArtifactsToInbox 链接优先物化,目标=产者的 sealed 树 outbox)。
