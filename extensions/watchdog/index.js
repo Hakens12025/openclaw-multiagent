@@ -56,7 +56,7 @@ import {
 } from "./lib/system-action/discovery-toolface.js";
 import { migrateControllerRootedStores } from "./lib/control-plane/control-plane-migrate.js";
 import { migrateOperatorWorkspace } from "./lib/agent/operator-workspace-migrate.js";
-import { buildWikiRagIndex } from "./lib/knowledge/wiki-rag-store.js";
+import { buildKbIndex } from "./lib/knowledge/knowledge-base.js";
 import { rehydrateRuntimeDirectEnvelopePendingSignals } from "./lib/routing/runtime-direct-envelope-queue.js";
 import { rehydrateSystemActionDeliveryPendingSignals } from "./lib/routing/delivery/delivery-system-action-ticket.js";
 import {
@@ -395,7 +395,7 @@ const plugin = {
 
       // wiki-RAG incremental reindex (fire-and-forget): only changed/new chunks
       // re-embed; ollama down → degrades to ok:true, no boot impact.
-      buildWikiRagIndex({ logger }).catch((e) => logger?.warn?.(`[watchdog] wiki-rag reindex skipped: ${e.message}`));
+      buildKbIndex("wiki", { logger }).catch((e) => logger?.warn?.(`[watchdog] wiki-rag reindex skipped: ${e.message}`));
 
       await cleanStaleLocks(logger);
 
