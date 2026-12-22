@@ -399,6 +399,7 @@ export function register(api, logger, deps) {
   // ── Knowledge bases ─────────────────────────────────────────────────────────
   registerAdminSurfacePostRoute("/watchdog/knowledge/add", "apply.knowledge_add");
   registerAdminSurfacePostRoute("/watchdog/knowledge/reindex", "apply.knowledge_reindex");
+  registerAdminSurfacePostRoute("/watchdog/run-notes/reindex", "apply.run_notes_reindex");
   registerAdminSurfacePostRoute("/watchdog/knowledge/remove", "apply.knowledge_remove", {
     requireExplicitConfirm: true,
   });
