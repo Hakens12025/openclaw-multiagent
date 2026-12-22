@@ -12,6 +12,9 @@ import { composeDefaultCapabilityProjection } from "./agent-capability-policy.js
 
 const EXEC_POLICY_BOOLEANS = ["draftLifecycle", "autoFollowUp", "noDirectIntake"];
 const EXEC_POLICY_NUMBERS = ["autoPromoteTimeout"];
+// 执行预算(消费点与默认梯度见 security/execution-policy-defaults.js)。至少为 1 才算数:
+// 0/负数放进来会盖掉角色默认梯度,再被解析器退回全局默认,反而把 bridge 的预算放宽。
+const EXEC_POLICY_BUDGETS = ["maxToolCalls", "maxWriteBytes", "maxOutputBytes"];
 const EXEC_POLICY_ENUMS = { sessionCleanup: ["immediate", "deferred"] };
 
 // P6-Phase0 (agent-group 三阶段第一步): 通用 binding policy 容器。纯增量 schema，
@@ -225,6 +228,11 @@ export function sanitizeBindingPolicies(value) {
     }
     for (const key of EXEC_POLICY_NUMBERS) {
       if (Number.isFinite(executionPolicy[key])) {
+        ep[key] = executionPolicy[key];
+      }
+    }
+    for (const key of EXEC_POLICY_BUDGETS) {
+      if (Number.isFinite(executionPolicy[key]) && executionPolicy[key] >= 1) {
         ep[key] = executionPolicy[key];
       }
     }

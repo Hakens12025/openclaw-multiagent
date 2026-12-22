@@ -155,7 +155,7 @@ _单个 agent 干活时的守卫边界：before/after-tool-call 复合拦截 + �
 - **安全检查 (敏感路径/密钥/写大小)** — 纯安全判定：敏感路径读写拦截、API key 泄漏拦截、exec 命令敏感引用拦截、单次写字节上限
   - 功能: `checkToolCall` `checkWriteSize` `isSensitivePath/SENSITIVE_PATH_PATTERNS` `containsApiKey/API_KEY_PATTERNS` `containsSensitivePathReferenceInCommand`
   - 文件: `lib/security/security.js`
-- **执行策略预算默认 (per-role budget)** — executionPolicy 真值源：按 role 给工具调用/写/输出字节上限默认梯度(bridge15<planner30<agent50<executor80)，可 override
+- **执行策略预算默认 (per-role budget)** — executionPolicy 真值源：按 role 给工具调用/写/输出字节上限默认梯度(bridge15<planner30<agent50<executor80)，可 override；配置里已写的 `maxToolCalls`/`maxWriteBytes`/`maxOutputBytes` 现在开始生效（此前读取时被丢弃，并在回写 `openclaw.json` 时一并抹掉，被抹掉的要重写）
   - 功能: `getDefaultExecutionPolicy` `mergeExecutionPolicy` `resolveMaxToolCallsFromPolicy` `resolveMaxWriteBytesFromPolicy` `resolveMaxOutputBytesFromPolicy`
   - 文件: `lib/security/execution-policy-defaults.js`
 - **能力预设与角色工具限制** — per-role 硬能力预设：TOOL_RESTRICTIONS(planner allowedTools 白名单+readPathScope) + CAPABILITY_PRESETS
