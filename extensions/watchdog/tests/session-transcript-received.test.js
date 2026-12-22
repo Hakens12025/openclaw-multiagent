@@ -98,7 +98,7 @@ test("received：inbox 快照存在 → source='inbox-snapshot' + task + raw", a
     assert.equal(tr.received.contractId, contractId);
     assert.equal(tr.received.raw, JSON.stringify(payload), "raw 应为合约 JSON 原文");
     assert.equal(tr.received.truncated, false);
-    assert.ok(tr.received.path.includes(`/participants/${AGENT}/inbox-${contractId}/`), "path 应指向树内 inbox 快照");
+    assert.ok(tr.received.path.includes(join("participants", AGENT, `inbox-${contractId}`)), "path 应指向树内 inbox 快照");
   } finally {
     await cleanup(lineage, AGENT);
   }
@@ -133,7 +133,7 @@ test("received：快照+live 缺 → 回退 contract 正本（树店 .json）", 
     assert.equal(tr.received.available, true);
     assert.equal(tr.received.source, "contract", "前两者缺应回退 contract 正本");
     assert.equal(tr.received.task, "正本里的任务");
-    assert.ok(tr.received.path.includes(`/runs/${lineage.runId}/contracts/`), "path 应指向树内正本");
+    assert.ok(tr.received.path.includes(join("runs", lineage.runId, "contracts")), "path 应指向树内正本");
   } finally {
     await cleanup(lineage, AGENT);
   }

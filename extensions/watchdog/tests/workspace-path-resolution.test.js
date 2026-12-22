@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { join } from "node:path";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
 
-import { agentWorkspace, resolveWorkspacePath, runtimeAgentConfigs } from "../lib/state.js";
+import { compactHomePath } from "../lib/agent/agent-enrollment-discovery.js";
+import { agentWorkspace, expandHomePath, resolveWorkspacePath, runtimeAgentConfigs } from "../lib/state.js";
 import { registerTestAgent } from "./helpers/register-agent.js";
 
 test.afterEach(() => {
@@ -31,10 +33,23 @@ test("ws/output/<basename> is NOT remapped to contract.output (fake-credit seam 
 test("absolute paths pass through resolved; tilde expands; empty stays empty", () => {
   const agentId = registerTestAgent(`ws-path-abs-${Date.now()}`);
   const workspace = agentWorkspace(agentId);
-  assert.equal(resolveWorkspacePath("/tmp/x/../y.md", workspace), "/tmp/y.md");
+  assert.equal(resolveWorkspacePath("/tmp/x/../y.md", workspace), resolve("/tmp/y.md"));
   assert.equal(
     resolveWorkspacePath("~/.openclaw/workspaces/z/outbox/a.md", workspace),
-    join(process.env.HOME, ".openclaw", "workspaces", "z", "outbox", "a.md"),
+    join(homedir(), ".openclaw", "workspaces", "z", "outbox", "a.md"),
   );
   assert.equal(resolveWorkspacePath("", workspace), "");
+});
+
+test("compactHomePath and expandHomePath are inverses inside home; the compact form always uses '/'", () => {
+  const inside = join(homedir(), ".openclaw", "workspaces", "z");
+  assert.equal(compactHomePath(inside), "~/.openclaw/workspaces/z");
+  assert.equal(expandHomePath("~/.openclaw/workspaces/z"), inside);
+  assert.equal(compactHomePath(homedir()), "~");
+  assert.equal(expandHomePath("~"), homedir());
+
+  const sibling = `${homedir()}-other`;
+  assert.equal(compactHomePath(sibling), sibling, "same prefix is not the same directory");
+  assert.equal(expandHomePath("~user/x"), "~user/x", "only the own home is expanded");
+  assert.equal(expandHomePath("  "), null);
 });

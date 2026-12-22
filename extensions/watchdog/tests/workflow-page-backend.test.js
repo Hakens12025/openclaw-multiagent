@@ -40,6 +40,7 @@ import { snapshotInboxToRunTree, snapshotOutputToRunTree } from "../lib/lifecycl
 import { participantOutboxDirFor, recordContractHome, resolveThreadsRoot } from "../lib/archive/thread-tree-store.js";
 import { writeOutboxSeal } from "../lib/archive/outbox-seal.js";
 import { RUNTIME_RESULT_FILE } from "../lib/protocol/protocol-primitives.js";
+import { linkDirectory, toSlashPath } from "../lib/state.js";
 
 import {
   inspectCliSystemSurface,
@@ -289,7 +290,7 @@ test("readSessionTranscript：消息解析 + 文件提取/解析 + persistent �
     const contractRef = tr.referencedFiles.find((f) => f.kind === "contract");
     assert.ok(contractRef, "应抽出 inbox contract 引用");
     assert.match(
-      contractRef.resolvedPath,
+      toSlashPath(contractRef.resolvedPath),
       new RegExp(`runs/${lineage.runId}/contracts/${contractId}\\.json$`),
       "应解析到树店合约正本",
     );
@@ -297,7 +298,7 @@ test("readSessionTranscript：消息解析 + 文件提取/解析 + persistent �
     // output 引用（kind=output，解析到 control-plane/output，persistent=true 因正本存在）
     const outputRef = tr.referencedFiles.find((f) => f.kind === "output" && f.resolvedPath.endsWith(outputName));
     assert.ok(outputRef, "应抽出 output 引用");
-    assert.match(outputRef.resolvedPath, new RegExp(`control-plane/output/${outputName.replace(/[.]/g, "\\.")}$`));
+    assert.match(toSlashPath(outputRef.resolvedPath), new RegExp(`control-plane/output/${outputName.replace(/[.]/g, "\\.")}$`));
     assert.equal(outputRef.persistent, true, "正本存在 → persistent=true");
 
     // surface 路径：transcript 经 surface（不传 contractId，走 session 列表解析；无 sessions.json → contractId null）
@@ -366,7 +367,7 @@ test("readSessionTranscript：真实 .jsonl 格式(toolCall/arguments + 独立 t
     // 小写 contractId(sessionKey 来)经索引小写键命中,路径用登记原串(大写文件名),
     // 故 persistent=true、reveal(open -R)可打开(大小写归一只在索引键侧,不进路径)。
     assert.match(
-      contractRef.resolvedPath,
+      toSlashPath(contractRef.resolvedPath),
       new RegExp(`runs/${lineage.runId}/contracts/${upperId}\\.json$`),
       "应经索引解析到树店正本(路径保留登记原串大小写)",
     );
@@ -698,8 +699,7 @@ test("snapshotInboxToRunTree：inbox/upstream 链条目物化为内容自足副�
   const linkTarget = await mkdtemp(join(tmpdir(), "wf-inbox-target-"));
   await writeFile(join(linkTarget, "report.md"), "上游正本", "utf8");
   await mkdir(join(srcRoot, "upstream"), { recursive: true });
-  const { symlink } = await import("node:fs/promises");
-  await symlink(linkTarget, join(srcRoot, "upstream", "planner"), "dir");
+  await linkDirectory(linkTarget, join(srcRoot, "upstream", "planner"));
 
   const contractId = `tc-snap-link-${Date.now()}`;
   const agentId = "worker-snap-link";

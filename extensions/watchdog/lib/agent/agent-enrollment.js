@@ -20,12 +20,9 @@ import {
   writeStoredAgentBinding,
 } from "./agent-binding-store.js";
 import { isSupportedAgentRole, normalizeAgentRole } from "./agent-identity.js";
-import {
-  expandHomePath,
-  loadAgentCardProjection,
-} from "../effective-profile-composer.js";
+import { loadAgentCardProjection } from "../effective-profile-composer.js";
 import { normalizeBoolean, normalizeString, uniqueStrings } from "../core/normalize.js";
-import { defaultAgentWorkspace } from "../state/state-agent-helpers.js";
+import { defaultAgentWorkspace, expandHomePath } from "../state/state-agent-helpers.js";
 import { assertRuntimeAgentIdIsNotReserved } from "./agent-plane-policy.js";
 
 import {

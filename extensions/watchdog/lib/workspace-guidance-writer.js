@@ -9,7 +9,7 @@ import { loadGraph } from "./agent/agent-graph.js";
 import { composeAgentCardProjection } from "./agent/agent-card-composer.js";
 import { composeEffectiveSkillRefs } from "./agent/agent-binding-policy.js";
 import { readStoredAgentBinding } from "./agent/agent-binding-store.js";
-import { agentWorkspace } from "./state.js";
+import { agentWorkspace, expandHomePath } from "./state.js";
 import { MANAGED_BOOTSTRAP_MARKER, normalizeManagedDocContent } from "./prompt/managed-doc-markers.js";
 import { renderRolePersonaBlock } from "./prompt/role-spec-registry.js";
 import {
@@ -300,10 +300,7 @@ export async function syncAllRuntimeWorkspaceGuidance(config, logger) {
     if (!agent?.heartbeat?.every) continue;
     // 优先用配置里的 workspace（~ 展开），缺席才回落 agentWorkspace 的覆盖表/默认——
     // 不依赖 runtimeAgentConfigs 状态，单测可完全离态运行
-    const configuredWorkspace = typeof agent.workspace === "string" && agent.workspace.trim()
-      ? agent.workspace.trim().replace(/^~(?=\/|$)/, process.env.HOME || "~")
-      : null;
-    const workspaceDir = configuredWorkspace || agentWorkspace(agentId);
+    const workspaceDir = expandHomePath(agent.workspace) || agentWorkspace(agentId);
     try {
       await mkdir(workspaceDir, { recursive: true });
       await writeIfMissing(join(workspaceDir, "HEARTBEAT.md"), buildHeartbeatTemplate());

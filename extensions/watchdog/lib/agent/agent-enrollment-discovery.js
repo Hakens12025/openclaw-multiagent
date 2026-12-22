@@ -1,9 +1,9 @@
 // lib/agent-enrollment-discovery.js — agent discovery & candidate scanning (split from agent-enrollment.js)
 
 import { readdir, readFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 
-import { readJsonFile } from "../state/state-file-utils.js";
+import { isInsidePath, readJsonFile, toSlashPath } from "../state/state-file-utils.js";
 import { loadConfig } from "./admin/agent-admin-store.js";
 import {
   normalizeStoredAgentModelRef,
@@ -63,17 +63,14 @@ export function getManagedGuidanceFilesForRole(role) {
     : GUIDANCE_FILES;
 }
 
+// home 内的路径压成 ~/… 形态(恒用 `/`:它会写进 openclaw.json,也给前端看);home 外原样返回。
 export function compactHomePath(filePath) {
   const normalized = normalizeString(filePath);
   if (!normalized) return null;
   const resolved = resolve(normalized);
-  if (resolved.startsWith(`${OC}/`) || resolved === OC) {
-    return resolved.replace(OC, "~/.openclaw");
-  }
-  if (resolved.startsWith(`${HOME}/`) || resolved === HOME) {
-    return resolved.replace(HOME, "~");
-  }
-  return resolved;
+  if (!isInsidePath(resolved, HOME)) return resolved;
+  const homeRelative = toSlashPath(relative(HOME, resolved));
+  return homeRelative ? `~/${homeRelative}` : "~";
 }
 
 export async function readGuidanceState(workspaceDir, fileName) {

@@ -12,6 +12,7 @@ import { readFile } from "node:fs/promises";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { OC } from "../state/state-paths.js";
+import { toSlashPath } from "../state/state-file-utils.js";
 import { CONTROL_PLANE_PATHS } from "../control-plane/control-plane-paths.js";
 import { loadGraph, getEdgesFrom } from "./agent-graph.js";
 import { compactHomePath } from "./agent-enrollment-discovery.js";
@@ -177,14 +178,15 @@ function resolveReferencedFile(rawPath, contractId) {
   let kind = "other";
   let resolvedPath = raw;
 
-  const inboxContractMatch = raw.match(/workspaces\/[^/]+\/inbox\/contract\.json$/);
+  const slashPath = toSlashPath(raw);
+  const inboxContractMatch = slashPath.match(/workspaces\/[^/]+\/inbox\/contract\.json$/);
   if (inboxContractMatch) {
     kind = "contract";
     // 正本经 contract-index 走树(索引键侧小写归一,兜住会话键派生的 tc- 形态);
     // 索引 miss / 拿不到 contractId 则保留原路径
     resolvedPath = (contractId && resolveSharedContractPathById(contractId)) || raw;
   } else {
-    const outputMatch = raw.match(/(?:workspaces\/[^/]+\/output|control-plane\/output)\/(.+)$/);
+    const outputMatch = slashPath.match(/(?:workspaces\/[^/]+\/output|control-plane\/output)\/(.+)$/);
     if (outputMatch) {
       kind = "output";
       resolvedPath = resolveCaseInsensitive(CONTROL_PLANE_PATHS.outputDir, outputMatch[1]);
@@ -267,7 +269,7 @@ function collectToolCallPaths(toolCalls, sink) {
     const args = call.args || {};
     for (const key of ["path", "file_path"]) {
       const value = args[key];
-      if (typeof value === "string" && value.trim()) sink.add(value.trim());
+      if (typeof value === "string" && value.trim()) sink.add(toSlashPath(value.trim()));
     }
   }
 }
@@ -284,7 +286,7 @@ function collectToolResultPaths(toolResults, sink) {
 // 扫任意文本里出现的已知正本前缀路径(write 结果"wrote to /path"、读到的内容等)
 function collectTextPaths(text, sink) {
   if (typeof text !== "string" || !text) return;
-  const matches = text.match(PATH_SCAN_REGEX);
+  const matches = toSlashPath(text).match(PATH_SCAN_REGEX);
   if (matches) {
     for (const m of matches) sink.add(m.trim());
   }

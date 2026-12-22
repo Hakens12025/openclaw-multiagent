@@ -16,17 +16,11 @@ import {
 } from "./security/execution-policy-defaults.js";
 import { normalizeRecord, normalizeString, uniqueStrings, uniqueTools } from "./core/normalize.js";
 import { readJsonFile } from "./state/state-file-utils.js";
-import { defaultAgentWorkspace } from "./state/state-agent-helpers.js";
-import { HOME, OC } from "./state/state-paths.js";
+import { defaultAgentWorkspace, expandHomePath } from "./state/state-agent-helpers.js";
+import { OC } from "./state/state-paths.js";
 
 function normalizeAgentModel(model) {
   return normalizeStoredAgentModelRef(model) || "unknown";
-}
-
-export function expandHomePath(filePath) {
-  const value = normalizeString(filePath);
-  if (!value) return null;
-  return value.replace(/^~(?=\/|$)/, HOME);
 }
 
 export async function loadAgentCardProjection(agentConfig) {

@@ -63,6 +63,15 @@ test("reveal: linux 分派走 xdg-open 且开的是父目录", async () => {
   assert.deepEqual(calls[0], { cmd: "xdg-open", args: [join(OC, "control-plane", "output")] });
 });
 
+test("reveal: win32 的 explorer 成功时也带非零退出码,不算失败;起不来才算", async () => {
+  const target = join(OC, "control-plane", "snap.json");
+  const failWith = (code) => (cmd, args, cb) => cb(Object.assign(new Error("exec failed"), { code }));
+  const out = await revealFileInFinder(target, { exec: failWith(1), platform: "win32" });
+  assert.equal(out.ok, true);
+  await assert.rejects(() => revealFileInFinder(target, { exec: failWith("ENOENT"), platform: "win32" }));
+  await assert.rejects(() => revealFileInFinder(target, { exec: failWith(1), platform: "darwin" }), undefined, "别的平台非零即失败");
+});
+
 test("reveal: 不支持的平台优雅降级 {ok:false,reason} 不抛、不 exec", async () => {
   const { exec, calls } = fakeExec();
   const out = await revealFileInFinder(join(OC, "control-plane", "snap.json"), { exec, platform: "freebsd" });

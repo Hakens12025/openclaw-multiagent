@@ -1,6 +1,7 @@
 import { rm } from "node:fs/promises";
 
-import { OC, agentWorkspace } from "../../state.js";
+import { agentWorkspace } from "../../state.js";
+import { compactHomePath } from "../agent-enrollment-discovery.js";
 import { composeDefaultSkillRefs } from "../agent-binding-policy.js";
 import {
   readStoredAgentBinding,
@@ -200,7 +201,7 @@ export async function createAgentDefinition({
       agentId: normalizedId,
       roleRef: normalizedRole,
       workspace: {
-        configured: workspaceDir.replace(OC, "~/.openclaw"),
+        configured: compactHomePath(workspaceDir),
       },
       model: {
         ref: primaryModel,

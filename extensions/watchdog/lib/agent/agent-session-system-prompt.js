@@ -33,7 +33,7 @@
 
 import { readFile, readdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { OC } from "../state/state-paths.js";
 import { agentWorkspace } from "../state/state-agent-helpers.js";
 import { resolveSessionHome } from "../archive/session-home-index.js";
@@ -337,7 +337,7 @@ function extractSoulBody(soulView) {
   const soul = files.find((f) => {
     const name = typeof f?.name === "string" ? f.name : "";
     const path = typeof f?.path === "string" ? f.path : "";
-    return name === "SOUL.md" || path.endsWith("/SOUL.md");
+    return name === "SOUL.md" || basename(path) === "SOUL.md";
   });
   return soul && typeof soul.content === "string" ? soul.content : null;
 }

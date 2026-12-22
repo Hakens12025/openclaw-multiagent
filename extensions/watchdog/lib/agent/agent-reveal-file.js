@@ -11,7 +11,10 @@
 
 import { execFile } from "node:child_process";
 import { homedir } from "node:os";
-import { dirname, join, resolve, sep } from "node:path";
+import { dirname, join, resolve } from "node:path";
+
+import { expandHomePath } from "../state/state-agent-helpers.js";
+import { isInsidePath } from "../state/state-file-utils.js";
 
 const OC_ROOT = join(homedir(), ".openclaw");
 
@@ -25,12 +28,10 @@ const ALLOWED_ROOTS = Object.freeze([
 
 /**
  * 判断 resolvedPath 是否落在某个白名单根之内（含根本身）。
- * 用 path + sep 前缀校验，防止 /foo/bar-evil 误匹配 /foo/bar。
+ * isInsidePath 按目录边界判，/foo/bar-evil 不会误匹配 /foo/bar。
  */
 export function isPathWithinAllowedRoots(resolvedPath) {
-  return ALLOWED_ROOTS.some(
-    (root) => resolvedPath === root || resolvedPath.startsWith(root + sep),
-  );
+  return ALLOWED_ROOTS.some((root) => isInsidePath(resolvedPath, root));
 }
 
 /**
@@ -63,16 +64,13 @@ export function revealCommandFor(platform, resolvedPath) {
  * @returns {Promise<{ ok:true, resolvedPath:string } | { ok:false, reason:string }>}
  */
 export function revealFileInFinder(inputPath, { exec = execFile, platform = process.platform } = {}) {
-  const raw = typeof inputPath === "string" ? inputPath.trim() : "";
-  if (!raw) {
-    return Promise.reject(new Error("path required"));
-  }
   // Expand a leading ~ (or ~/) to the home dir BEFORE resolve — node's resolve() does not expand ~,
   // and UI callers (agents page) hand us compactHomePath() forms like "~/.openclaw/workspaces/<id>/SOUL.md".
   // The ALLOWED_ROOTS whitelist below still gates the expanded path, so this widens input forms, not access.
-  const expanded = raw === "~" || raw.startsWith(`~${sep}`) || raw.startsWith("~/")
-    ? join(homedir(), raw.slice(1))
-    : raw;
+  const expanded = expandHomePath(inputPath);
+  if (!expanded) {
+    return Promise.reject(new Error("path required"));
+  }
   const resolvedPath = resolve(expanded);
   if (!isPathWithinAllowedRoots(resolvedPath)) {
     return Promise.reject(new Error("path not allowed"));
@@ -82,8 +80,10 @@ export function revealFileInFinder(inputPath, { exec = execFile, platform = proc
     return Promise.resolve({ ok: false, reason: `reveal not supported on platform "${platform}"` });
   }
   return new Promise((resolvePromise, rejectPromise) => {
+    // 这里不传 windowsHide:explorer 是图形程序,不会闪控制台,而它的窗口正是用户要的。
     exec(command.cmd, command.args, (error) => {
-      if (error) {
+      // explorer 成功时也以非零码退出(error.code 是数字);起不来才是真失败(code 是 "ENOENT" 这类串)。
+      if (error && !(platform === "win32" && typeof error.code === "number")) {
         rejectPromise(error);
         return;
       }
