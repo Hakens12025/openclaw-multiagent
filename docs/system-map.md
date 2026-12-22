@@ -164,8 +164,8 @@ _单个 agent 干活时的守卫边界：before/after-tool-call 复合拦截 + �
 - **dispatch 跳数守卫** — 挂在 contract 上的纯运行时计数器防无限跳：MAX_DISPATCH_DEPTH=32 + 同目标重复 MAX_ORIGIN_CHAIN_REPEAT=6 拦 ping-pong
   - 功能: `evaluateDispatchGuard` `nextDispatchGuardState` `readDispatchGuardState` `MAX_DISPATCH_DEPTH/MAX_ORIGIN_CHAIN_REPEAT` `DISPATCH_GUARD_REASON`
   - 文件: `lib/routing/dispatch/dispatch-depth-guard.js`
-- **[ACTION] 标记解析 (注入硬化)** — 从 agent output 提取 [ACTION] 系统意图(文本 shorthand + action JSON 双通道)；引用/代码围栏内忽略，sessionNonce provenance 校验(OWASP LLM01)
-  - 功能: `extractActionMarkers` `scanMarkerCandidates (fence/blockquote 状态机)` `parseActionJsonPayload` `parseActionLine` `presentsNonce`
+- **[ACTION] 标记解析 (注入硬化)** — 从 agent output 提取 [ACTION] 系统意图(文本 shorthand + action JSON 双通道)；标记必须自起一行(可带列表/标题/加粗记号)，句中引用/引用块/缩进代码/代码围栏内忽略，sessionNonce provenance 校验(OWASP LLM01)
+  - 功能: `extractActionMarkers` `scanMarkerCandidates (围栏状态机)` `parseActionJsonPayload` `parseActionLine` `presentsNonce`
   - 文件: `lib/security/action-marker-parser.js`
 
 ### L4 提示词装配 (Prompt-Assembly)
