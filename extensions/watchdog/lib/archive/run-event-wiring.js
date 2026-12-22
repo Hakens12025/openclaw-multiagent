@@ -191,7 +191,8 @@ export function wireTurnStarted({ contract, agentId = null, sessionKey = null, l
 }
 
 // ── 申报(submit_output 落 trackingState) ─────────────────────────────────────
-export function wireDeclared({ contract, agentId = null, sessionKey = null, status = null, logger = null } = {}) {
+// summary/reason/selfReport 是 agent 自述(调用方已脱敏、已归一):只入账供运行账对照,没有就不落键。
+export function wireDeclared({ contract, agentId = null, sessionKey = null, status = null, summary = null, reason = null, selfReport = null, logger = null } = {}) {
   const lineage = resolveWireLineage(contract);
   const contractId = normalizeString(contract?.id);
   if (!lineage || !contractId) return Promise.resolve();
@@ -204,7 +205,12 @@ export function wireDeclared({ contract, agentId = null, sessionKey = null, stat
       contractId,
       agentId: normalizeString(agentId),
       sessionKey: normalizeString(sessionKey),
-      payload: { status: normalizeString(status) },
+      payload: {
+        status: normalizeString(status),
+        ...(summary ? { summary } : {}),
+        ...(reason ? { reason } : {}),
+        ...(selfReport ? { selfReport } : {}),
+      },
       causeRefs: firstRef(refs.turnStarted, refs.claimed),
     });
     refs.declared = declared.ref;
@@ -243,7 +249,9 @@ export function wireCollected({ contract, agentId = null, sessionKey = null, col
 }
 
 // ── 收口(commit 后)+ GAP-02 run 关账判定 ────────────────────────────────────
-export function wireClosed({ contract, terminalStatus = null, reason = null, logger = null } = {}) {
+// source = 终态由谁定的(terminalOutcome.source),expectationCheck = 判决面核对数:运行账靠这两项
+// 区分「平台核对过」与「平台没量」。缺则不落键,零期望不冒充核对过。
+export function wireClosed({ contract, terminalStatus = null, reason = null, source = null, expectationCheck = null, logger = null } = {}) {
   const lineage = resolveWireLineage(contract);
   const contractId = normalizeString(contract?.id);
   if (!lineage || !contractId) return Promise.resolve();
@@ -257,6 +265,8 @@ export function wireClosed({ contract, terminalStatus = null, reason = null, log
       payload: {
         terminalStatus: normalizeString(terminalStatus),
         ...(normalizeString(reason) ? { reason: normalizeString(reason) } : {}),
+        ...(normalizeString(source) ? { source: normalizeString(source) } : {}),
+        ...(expectationCheck ? { expectations: { checked: expectationCheck.checked, missing: expectationCheck.missing } } : {}),
       },
       causeRefs: firstRef(refs.created),
     });

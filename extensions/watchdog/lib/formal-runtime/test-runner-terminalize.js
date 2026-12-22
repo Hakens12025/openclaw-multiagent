@@ -103,7 +103,7 @@ export async function terminalizeContractForTestRunner({
   // 审查③(次要):测试终态化也补 closed——事件账真值不留 open 尾巴。
   try {
     const snapshot = await readContractSnapshotById(normalizedContractId);
-    if (snapshot) void wireClosed({ contract: snapshot, terminalStatus, reason, logger });
+    if (snapshot) void wireClosed({ contract: snapshot, terminalStatus, reason, source, logger });
   } catch { /* 快照缺失 → 无谱系可线,跳过 */ }
 
   const trackingCleanup = closeTrackingSessionsForContract(normalizedContractId, {

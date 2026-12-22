@@ -279,6 +279,8 @@ export async function handleSuccessfulTrackingCompletion(context) {
           contract: wireContract,
           terminalStatus,
           reason: terminalOutcome?.reason || null,
+          source: terminalOutcome?.source || null,
+          expectationCheck: terminalOutcome?.expectationCheck || null,
           logger,
         });
       })().catch((error) => {
