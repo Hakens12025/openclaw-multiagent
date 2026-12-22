@@ -38,6 +38,7 @@ import { summarizeKnowledgeBases, searchKb, searchAgentKnowledge } from "../know
 import { listCharts } from "../control-plane/chart-registry.js";
 import { listKnowledgeEvalSets } from "../knowledge/knowledge-eval-registry.js";
 import { listKnowledgeEvalRuns } from "../knowledge/knowledge-eval-runner.js";
+import { deriveGhostHealth } from "../knowledge/knowledge-health.js";
 import { inspectCliRuntimeState } from "./cli-runtime-inspector.js";
 import { getCliSystemSurface } from "./cli-surface-registry.js";
 import { tryReadTraceRowsFromDb } from "../record-plane/record-reader.js";
@@ -170,6 +171,11 @@ const INSPECT_SOURCES = Object.freeze({
   // inspect.knowledge_eval_runs → 历史评测运行摘要(recall@k/MRR/byCategory),newest-first,供趋势对比
   "inspect.knowledge_eval_runs": ({ kbId = null, evalSetId = null, limit = 20 } = {}) =>
     listKnowledgeEvalRuns({ kbId, evalSetId, limit: Number(limit) || 20 }),
+  // inspect.knowledge_health → ghostHitRate 走势(逐评测集),由运行历史派生、不落盘。缺省看 wiki。
+  "inspect.knowledge_health": async ({ kbId } = {}) => {
+    const id = normalizeString(kbId) || "wiki";
+    return { kbId: id, evalSets: deriveGhostHealth(await listKnowledgeEvalRuns({ kbId: id, limit: Infinity })) };
+  },
   // inspect.knowledge_kb_search → 对任意 KB 做 hybrid 检索(非仅 wiki),返回结果带 meta(source/time/fields);
   // 时态库还带 conflictHints(跨源分歧)。asOf=点时过滤(防未来泄漏)。operator/UI 检索任意库的正式入口。
   "inspect.knowledge_kb_search": ({ kbId, query, topK, asOf } = {}) =>

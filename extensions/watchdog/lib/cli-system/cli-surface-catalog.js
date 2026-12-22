@@ -468,6 +468,18 @@ export const CLI_SYSTEM_STATIC_SURFACES = Object.freeze([
     summary: "历史评测运行摘要(recall@k/MRR/byCategory/degraded),newest-first。供趋势对比与回归监控。参数 kbId/evalSetId/limit 可选。",
   },
   {
+    id: "inspect.knowledge_health",
+    family: "inspect",
+    source: "runtime_inspect",
+    risk: "read",
+    method: "QUERY",
+    path: "knowledge_health",
+    status: "active",
+    operatorExecutable: false,
+    executable: true,
+    summary: "知识库健康度:ghostHitRate(已知被取代的页仍进 top-k 的比例)在同一评测集上的走势,逐评测集给 status(unmeasured/baseline/stable/decaying)、基线、最新值与各点。监控量,不是门。参数 kbId 可选,缺省 wiki。",
+  },
+  {
     id: "inspect.knowledge_kb_search",
     family: "inspect",
     source: "runtime_inspect",

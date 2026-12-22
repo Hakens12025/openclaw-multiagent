@@ -75,12 +75,15 @@ wiki Δ+0.056 p=0.125,MDE 均大于效应;分级降 sd 路线已证伪)。差分
       **阻塞(2026-12-22 核)**:语料 `use guide/` 不在本仓(未入 git),对抗审查没有原文可对;
       要在持有备忘录原文的机器上做。
 
-## T7|评测规矩修正(2026-08 实测教训成文)
+## 评测规矩(现行,T7 定,2026-12-22 落进代码)
 
-- [ ] wiki 24 例退役为纯回归守卫(gold 覆盖 100%,McNemar 最小 p=0.5,不再当尺子)。
-- [ ] 纪律细化:**大效应照旧认证;小效应(<MDE)测方向 + 报 MDE + 机制论证,标注证据等级** ——
-      否则"先测出 delta 才切"对小效应是永久否决权。
-- [ ] `ghostHitRate` 升级为 wiki 健康度长期监控(人工策展知识会烂:3 周 96%→9 周 72%,外部实测)。
+- **评测集分两种角色**,写在 fixture 的 `role` 字段:`ruler`(memos 84 例)可作 A/B 裁决;
+  `regression_guard`(wiki 24 例)只抓退步 —— gold 覆盖 100%,McNemar 最小 p=0.5,测不出任何改进。
+- **证据分级**由 `rag-stats.classifyEvidence` 判,评测脚本统一用 `formatEvidence` 打印,不各写各的措辞:
+  `certified`(|Δ| ≥ MDE 且主检验显著)/ `directional`(其余有方向的情形:报方向 + MDE,
+  **采纳须附机制论证并原样标注等级**)/ `none` / `guard_only`。p 显著但 |Δ| < MDE 不升格为认证。
+- **ghostHitRate 是健康度监控量,不是门**:看同一评测集上的走势(`inspect.knowledge_health`,
+  `kb-eval.js` 每跑一次记一个点),升高 = 过时页正变得更容易被检回。
 
 ## 已否决(判例,附实测/来源;新提案先对表)
 
@@ -119,3 +122,12 @@ pooling 物理封死)| contextual retrieval(违反本地跑;官方数字无独�
   retrieval12 全面差于 retrieval4(引用命中 66.7 vs 79.2)—— grounding 加宽有害,与扩池实测同构。
   依据:wiki 页均 4.2KB/最大 10KB(2026-08-12 实测);chunk 过碎病因是缺语境(独立复现:命题化
   切分差 15-27%),整页返回直接治;检索本身零 headroom,不值得再动。
+- **T7 评测规矩修正**(2026-12-22):规矩正文见上文「评测规矩(现行)」。
+  - wiki 24 例退役为守卫:fixture 声明 `role`,`kb-replay paired`/`kb-rerank-ab`/`kb-longctx-probe` 对它只打印
+    「不作裁决」;召回地板(recall@10≥0.85 / @5≥0.65 / MRR≥0.5)照旧守门。
+  - 证据分级规则复现了本文件既有三次人工判级(T3 认证、T4/T5 方向性),锁在 `tests/rag-stats.test.js`。
+  - `ghostHitRate` 健康度:`lib/knowledge/knowledge-health.js` 由运行历史派生走势(降级 run、标注数不同的 run 不可比,剔除);
+    运行历史改为**每评测集**各保留 100 条(原为全局 100 条,一轮 memos A/B 就能冲掉 wiki 的走势)。
+    wiki 集此前 0 条 ghost 标注 = 监控恒为 null,现标 2 条,依据是被标页页首自述已被取代(测试锁住该依据)。
+  - **待测**:wiki 的 ghostHitRate 首个基线点需 ollama,本机未测(`node scripts/kb-eval.js wiki` 即记点)。
+    2 条标注粒度很粗(一次变动 = 50pp),页面被取代时应随手补标。

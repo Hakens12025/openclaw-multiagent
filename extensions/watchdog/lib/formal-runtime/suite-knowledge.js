@@ -55,7 +55,8 @@ export function evaluateRecallFloors(result, floors = KNOWLEDGE_RECALL_FLOORS) {
   if (!(mrr >= floors.mrr)) breaches.push(`MRR=${mrr.toFixed(3)} < ${floors.mrr.toFixed(2)}`);
   const evidence = `n=${result?.total ?? 0}: recall@10=${(recallAt10 * 100).toFixed(1)}% (floor ${(floors.recallAt10 * 100).toFixed(0)}%), `
     + `recall@5=${(recallAt5 * 100).toFixed(1)}% (floor ${(floors.recallAt5 * 100).toFixed(0)}%), `
-    + `MRR=${mrr.toFixed(3)} (floor ${floors.mrr.toFixed(2)}) — floors mirror tests/wiki-rag-recall.test.js`;
+    + `MRR=${mrr.toFixed(3)} (floor ${floors.mrr.toFixed(2)}) — floors mirror tests/wiki-rag-recall.test.js`
+    + (result?.ghostHitRate == null ? "" : `; ghostHitRate=${(result.ghostHitRate * 100).toFixed(1)}% over ${result.ghostEvaluated} (health metric, not gated; trend via inspect.knowledge_health)`);
   return { ok: breaches.length === 0, breaches, evidence };
 }
 

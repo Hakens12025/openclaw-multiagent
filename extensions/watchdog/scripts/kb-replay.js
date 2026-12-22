@@ -33,7 +33,7 @@ import { searchWikiRag, searchWikiRagLexical, lexicalTermsForQuery } from "../li
 import { embedText, resolveWikiRagEmbedConfig } from "../lib/knowledge/wiki-rag-embed.js";
 import { rewriteQuery, rrfFuse } from "../lib/knowledge/wiki-rag-search.js";
 import { evaluateWikiRagRecall } from "../lib/knowledge/wiki-rag-eval.js";
-import { pairedRankReport } from "../lib/knowledge/rag-stats.js";
+import { formatEvidence, pairedRankReport } from "../lib/knowledge/rag-stats.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CACHE_DIR = join(ROOT, ".replay-cache");
@@ -205,10 +205,11 @@ if (cmd === "paired") {
   await writeFile(join(CACHE_DIR, `${kbId}-pairs.json`), JSON.stringify(pairs), "utf8");
   console.log(`逐例名次对 → ${join(CACHE_DIR, `${kbId}-pairs.json`)}`);
   // A1:符号检验丢弃幅度,而 MRR 才是我们关心的估计量;两个检验一起报,不挑对结论有利的。
-  const rep = pairedRankReport(pairs);
+  const rep = pairedRankReport(pairs, { role: fx.role });
   console.log(`MRR ${rep.mrrBefore.toFixed(4)} → ${rep.mrrAfter.toFixed(4)} (Δ${rep.deltaMrr >= 0 ? "+" : ""}${rep.deltaMrr.toFixed(4)})  n=${rep.n}`);
   console.log(`  Wilcoxon(ΔRR) p=${rep.wilcoxon.p.toFixed(4)} [${rep.wilcoxon.method}]  |  符号检验 p=${rep.sign.p.toFixed(4)}  |  效应量 rank-biserial=${rep.effect.rankBiserial.toFixed(3)}`);
   console.log(`  ΔMRR 95%CI [${rep.ci.lower.toFixed(4)}, ${rep.ci.upper.toFixed(4)}]  |  MDE(这把尺当前能检出的最小 ΔMRR)=${rep.mde.mde == null ? "n/a" : rep.mde.mde.toFixed(4)}`);
+  console.log(`  ${formatEvidence(rep.evidence)}`);
   process.exit(0);
 }
 

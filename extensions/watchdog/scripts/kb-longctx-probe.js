@@ -62,7 +62,7 @@ import { loadKnowledgeBaseIndex } from "../lib/knowledge/knowledge-base.js";
 import { searchWikiRagLexical } from "../lib/knowledge/wiki-rag-store.js";
 import { rrfFuse } from "../lib/knowledge/wiki-rag-search.js";
 import { countCharClasses, estimateTokenRange, formatInt } from "./kb-token-budget.js";
-import { pairedRankReport, wilcoxonSignedRank, bootstrapMeanCI, minimumDetectableEffect } from "../lib/knowledge/rag-stats.js";
+import { pairedRankReport, formatEvidence, wilcoxonSignedRank, bootstrapMeanCI, minimumDetectableEffect } from "../lib/knowledge/rag-stats.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const KB_ID = "wiki";
@@ -427,6 +427,7 @@ async function cmdScore(args) {
   if (files.length === 0) throw new Error(`${answersDir} 没有答案文件;先跑 run`);
   const index = await loadKnowledgeBaseIndex(KB_ID);
   const knownPaths = new Set(index.chunks.map((c) => c.sourcePath));
+  const { role } = JSON.parse(await readFile(join(ROOT, "tests/fixtures", `${KB_ID}-rag-eval-set.json`), "utf8"));
 
   const byCase = new Map();
   for (const f of files) {
@@ -444,7 +445,7 @@ async function cmdScore(args) {
 
   const base = armIds[0];
   const aggregate = Object.fromEntries(armIds.map((a) => [a, aggregateArm(cases.map((c) => c.arms[a]).filter(Boolean))]));
-  const paired = Object.fromEntries(armIds.slice(1).map((a) => [a, pairArms(cases, base, a)]));
+  const paired = Object.fromEntries(armIds.slice(1).map((a) => [a, pairArms(cases, base, a, role)]));
   const { markdown, key } = renderBlindCompare(cases, armIds, args.seed);
 
   await writeFile(join(args.out, "compare.md"), markdown, "utf8");
@@ -499,12 +500,12 @@ export function aggregateArm(rows) {
 // 逐例配对:引用名次直接喂 pairedRankReport —— 它的 rank 口径(0-indexed、-1=未命中)与
 // scoreAnswer.goldRank 逐字相同,所以召回评测那把尺原样复用,不另造一把。
 // 只取两臂都成功的例子:一边失败的例子配不成对,强行计入等于拿空答案当"答错"。
-export function pairArms(cases, baseArm, variantArm) {
+export function pairArms(cases, baseArm, variantArm, role) {
   const usable = (Array.isArray(cases) ? cases : []).filter((c) =>
     c.arms[baseArm] && c.arms[variantArm] && !c.arms[baseArm].error && !c.arms[variantArm].error);
   const citation = pairedRankReport(usable.map((c) => ({
     rankA: c.arms[baseArm].score.goldRank, rankB: c.arms[variantArm].score.goldRank, scored: true,
-  })));
+  })), { role });
   const kwDeltas = usable
     .filter((c) => c.arms[baseArm].score.keywordCoverage != null && c.arms[variantArm].score.keywordCoverage != null)
     .map((c) => c.arms[variantArm].score.keywordCoverage - c.arms[baseArm].score.keywordCoverage);
@@ -556,9 +557,7 @@ export function renderScoreReport({ caseCount, base, armIds, aggregate, paired }
     lines.push(`    Wilcoxon p=${num(cit.wilcoxon.p, 4)} [${cit.wilcoxon.method}] | 符号检验 p=${num(cit.sign.p, 4)} | rank-biserial=${num(cit.effect.rankBiserial, 3)}`);
     lines.push(`    95%CI [${num(cit.ci.lower, 4)}, ${num(cit.ci.upper, 4)}] | MDE(这批样本能检出的最小 Δ)=${num(cit.mde.mde, 4)}`);
     lines.push(`  关键词覆盖 Δ=${num(p.keyword.mean, 4)}  Wilcoxon p=${num(p.keyword.wilcoxon.p, 4)} | 95%CI [${num(p.keyword.ci.lower, 4)}, ${num(p.keyword.ci.upper, 4)}] | MDE=${num(p.keyword.mde.mde, 4)}`);
-    if (cit.mde.mde != null && Math.abs(cit.deltaMrr) < cit.mde.mde) {
-      lines.push("  ⚠ |Δ| < MDE:这批样本量下该效应本就检不出,p 值不显著读作「测不出」而非「没差别」。");
-    }
+    lines.push(`  引用MRR ${formatEvidence(cit.evidence)}`);
   }
   lines.push("", "判据能测到什么、测不到什么:见 scripts/kb-longctx-probe.js 文件头。人工比对读 compare.md(盲标签)。");
   return lines.join("\n");
