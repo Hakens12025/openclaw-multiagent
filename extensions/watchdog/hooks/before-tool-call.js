@@ -15,7 +15,7 @@ import { getAgentRole } from "../lib/agent/agent-identity.js";
 import { getToolRestrictions } from "../lib/security/capability-preset-registry.js";
 import { isExposedCollabToolForRole } from "../lib/system-action/system-action-role-policy.js";
 import { isExposedPlatformServiceTool } from "../lib/system-action/platform-service-tools.js";
-import { OC, agentWorkspace, isInsidePath, isUncPath, normalizeToolPath, resolveAgentGuardAnchors, resolvePhysicalWorkspacePath, resolveWorkspacePath, runtimeAgentConfigs } from "../lib/state.js";
+import { OC, agentWorkspace, comparablePath, isInsidePath, isSamePath, isUncPath, normalizeToolPath, resolveAgentGuardAnchors, resolvePhysicalWorkspacePath, resolveWorkspacePath, runtimeAgentConfigs } from "../lib/state.js";
 import { classifyRuntimeControlPayload } from "../lib/delivery/runtime-user-facing-output.js";
 import { parseAgentContractSessionKey } from "../lib/session/session-keys.js";
 import { readCachedContractSnapshotById } from "../lib/store/contract-store.js";
@@ -69,7 +69,7 @@ function isWorkspaceRootManagedGuidancePath(targetPath, workspaceDir) {
   if (!targetPath || !workspaceDir) return false;
   const fileName = basename(targetPath);
   return isManagedGuidanceFileName(fileName)
-    && resolve(workspaceDir, fileName) === resolve(targetPath);
+    && isSamePath(resolve(workspaceDir, fileName), resolve(targetPath));
 }
 
 async function resolveGuardTrackingState({ agentId, sessionKey, trackingState }) {
@@ -166,7 +166,7 @@ async function evaluateBeforeToolCall(event, ctx, logger) {
     const ownOutboxRuntimeResultPath = ownOutboxDir ? resolve(ownOutboxDir, RUNTIME_RESULT_FILE) : "";
     const isInsideOwnWorkspace = (targetPath) => isInAgentDomain(domain, targetPath, { mode: "write" });
     const isOwnInboxContractRead = READ_TOOL_PATTERN.test(toolName)
-      && resolvedInputPath === ownInboxContractPath;
+      && isSamePath(resolvedInputPath, ownInboxContractPath);
     const hasSuccessfulOwnInboxContractRead = Number.isFinite(trackingState?.ownInboxContractReadAt);
     const contractOutput = resolvePhysicalWorkspacePath(
       resolveWorkspacePath(trackingState?.contract?.output ?? "", ws),
@@ -235,7 +235,7 @@ async function evaluateBeforeToolCall(event, ctx, logger) {
     if (
       trackingState?.contract?.id
       && (WRITE_TOOL_PATTERN.test(toolName) || EDIT_TOOL_PATTERN.test(toolName))
-      && resolvedInputPath === ownInboxContractPath
+      && isSamePath(resolvedInputPath, ownInboxContractPath)
     ) {
       return {
         block: true,
@@ -257,8 +257,8 @@ async function evaluateBeforeToolCall(event, ctx, logger) {
     if (
       trackingState?.contract?.id
       && (WRITE_TOOL_PATTERN.test(toolName) || EDIT_TOOL_PATTERN.test(toolName))
-      && basename(resolvedInputPath || "") === RUNTIME_RESULT_FILE
-      && resolvedInputPath !== ownOutboxRuntimeResultPath
+      && isSamePath(basename(resolvedInputPath || ""), RUNTIME_RESULT_FILE)
+      && !isSamePath(resolvedInputPath, ownOutboxRuntimeResultPath)
     ) {
       return {
         block: true,
@@ -270,7 +270,7 @@ async function evaluateBeforeToolCall(event, ctx, logger) {
       trackingState?.contract?.id
       && WRITE_TOOL_PATTERN.test(toolName)
       && contractOutput
-      && resolvedInputPath === contractOutput
+      && isSamePath(resolvedInputPath, contractOutput)
     ) {
       const invalidPayloadReason = classifyRuntimeControlPayload(
         params.content ?? params.text ?? "",
@@ -328,7 +328,7 @@ async function evaluateBeforeToolCall(event, ctx, logger) {
       // lexical workspaces root — and must still hit an anchor. Anchors come
       // from resolveAgentGuardAnchors (lazily computed, briefly cached).
       const workspacesRoot = resolvePhysicalWorkspacePath(join(OC, "workspaces"));
-      const isContractOutputTarget = Boolean(contractOutput) && target === contractOutput;
+      const isContractOutputTarget = Boolean(contractOutput) && isSamePath(target, contractOutput);
       // 词法兜底(纵深):落点按词法拼写落在 workspaces 树内、拼写归属他人工作区时,
       // 即使物理化把它解析到了 anchors 覆盖之外(他人工作区内的链指向别处),
       // 仍按 foreign 拦——物理化绕过词法域的写与物理命中同罪。
@@ -429,7 +429,7 @@ async function evaluateBeforeToolCall(event, ctx, logger) {
       // physicalize into the run tree — probe must still fire); own-inbox
       // judgment is PHYSICAL-ONLY (审查 2026-08-16): a lexical disjunct would
       // authorize file-level symlink escapes planted inside a real inbox.
-      const isInboxProbe = [lexicalInputPath, targetPath].some((candidate) => candidate
+      const isInboxProbe = [lexicalInputPath, targetPath].map(comparablePath).some((candidate) => candidate
         && (candidate.endsWith(`${sep}inbox`) || candidate.includes(`${sep}inbox${sep}`)));
       // Own-upstream link targets count as own inbox: the lexical spelling
       // inbox/upstream/<producer>/… physicalizes into the producer's sealed
@@ -451,10 +451,10 @@ async function evaluateBeforeToolCall(event, ctx, logger) {
       if (
         contractOutput
         && (
-          targetPath === contractOutput
+          isSamePath(targetPath, contractOutput)
           || (
-            basename(targetPath) === basename(contractOutput)
-            && targetPath.includes(`${sep}output${sep}`)
+            isSamePath(basename(targetPath), basename(contractOutput))
+            && comparablePath(targetPath).includes(`${sep}output${sep}`)
           )
         )
         && !(await pathExists(contractOutput))

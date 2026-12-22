@@ -4,7 +4,7 @@
 import { unlink } from "node:fs/promises";
 import { basename, join } from "node:path";
 import {
-  HOME, MAX_RECENT_TOOL_EVENTS, TOOL_CALLS_WINDOW_SIZE, resolveWorkspacePath, toSlashPath,
+  HOME, MAX_RECENT_TOOL_EVENTS, TOOL_CALLS_WINDOW_SIZE, resolveWorkspacePath, isSamePath, toSlashPath,
   agentWorkspace,
 } from "../lib/state.js";
 import {
@@ -241,7 +241,7 @@ export function register(api, logger) {
         agentId,
         params.path ?? params.file_path ?? params.filePath ?? "",
       );
-      if (ownInboxContractPath && observedReadPath === ownInboxContractPath) {
+      if (ownInboxContractPath && isSamePath(observedReadPath, ownInboxContractPath)) {
         t.ownInboxContractReadAt = observedAt;
       }
     }

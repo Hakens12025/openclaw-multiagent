@@ -15,7 +15,7 @@
 import { resolve } from "node:path";
 
 import { normalizeRecord } from "../core/normalize.js";
-import { IS_WINDOWS, isInsidePath, normalizeToolPath, resolvePhysicalWorkspacePath, toSlashPath } from "../state.js";
+import { comparablePath, isInsidePath, normalizeToolPath, resolvePhysicalWorkspacePath, toSlashPath } from "../state.js";
 
 const EXEC_TOOL_PATTERN = /^(exec|Bash)$/i;
 const SCOPE_TARGET_TOOL_PATTERN = /^(write|Write|edit|Edit|exec|Bash)$/i;
@@ -25,7 +25,7 @@ const SCOPE_TARGET_TOOL_PATTERN = /^(write|Write|edit|Edit|exec|Bash)$/i;
 // 归一后再比字面。
 function isExecCommandInsideRoot(command, root) {
   const rootPath = normalizeToolPath(root);
-  const spelling = (value) => (IS_WINDOWS ? toSlashPath(value).toLowerCase() : value);
+  const spelling = (value) => comparablePath(toSlashPath(value));
   if (!spelling(command).startsWith(spelling(rootPath))) return false;
   const restOfFirstWord = /^\S*/.exec(command.slice(rootPath.length))[0];
   return isInsidePath(`${rootPath}${restOfFirstWord}`, rootPath);

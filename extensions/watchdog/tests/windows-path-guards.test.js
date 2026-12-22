@@ -9,6 +9,7 @@ import { join, parse } from "node:path";
 
 import * as beforeToolCallHook from "../hooks/before-tool-call.js";
 import { registerRuntimeAgents } from "../lib/agent/agent-identity.js";
+import { RUNTIME_RESULT_FILE } from "../lib/protocol/protocol-primitives.js";
 import { checkToolCall } from "../lib/security/security.js";
 import {
   IS_WINDOWS,
@@ -18,7 +19,8 @@ import {
   runtimeAgentConfigs,
   toSlashPath,
 } from "../lib/state.js";
-import { clearTrackingStore } from "../lib/store/tracker-store.js";
+import { createTrackingState } from "../lib/session/session-bootstrap.js";
+import { clearTrackingStore, rememberTrackingState } from "../lib/store/tracker-store.js";
 
 const ONLY_WINDOWS = { skip: !IS_WINDOWS && "Windows 路径拼写" };
 const SELF = "worker-winpath-self";
@@ -51,12 +53,21 @@ test.afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-async function isBlocked(toolName, filePath) {
+// contractOutput 给出时按"已读过自己 inbox 合约"的合约会话判,否则按普通会话判。
+async function isBlocked(toolName, filePath, { contractOutput = null } = {}) {
+  const sessionKey = `agent:${SELF}:${contractOutput ? "contract:tc-winpath" : "main"}`;
+  if (contractOutput) {
+    const trackingState = createTrackingState({ sessionKey, agentId: SELF, parentSession: null });
+    trackingState.contract = { id: "TC-winpath", assignee: SELF, output: contractOutput, status: "running" };
+    trackingState.toolCallTotal = 1;
+    trackingState.ownInboxContractReadAt = Date.now();
+    rememberTrackingState(sessionKey, trackingState);
+  }
   const handlers = new Map();
   beforeToolCallHook.register({ on: (event, handler) => handlers.set(event, handler) }, logger);
   const verdict = await handlers.get("before_tool_call")(
     { toolName, params: { file_path: filePath, content: "x", oldText: "a", newText: "b" } },
-    { agentId: SELF, sessionKey: `agent:${SELF}:main` },
+    { agentId: SELF, sessionKey },
   );
   return verdict?.block === true;
 }
@@ -115,6 +126,34 @@ test("the own workspace stays writable under every local spelling", ONLY_WINDOWS
   if (short) spellings.short = short;
   for (const [name, directory] of Object.entries(spellings)) {
     assert.equal(await isBlocked("write", `${directory}\\outbox\\result.md`), false, name);
+  }
+});
+
+test("exact-file rules of a contract session hold for case variants of files that do not exist yet", ONLY_WINDOWS, async () => {
+  rmSync(join(ownWorkspace, "inbox", "contract.json"));
+  const contractSession = { contractOutput: join(root, "out", "TC-winpath.md") };
+  for (const name of ["contract.json", "CONTRACT.JSON", "Contract.json:x"]) {
+    assert.equal(await isBlocked("write", join(ownWorkspace, "inbox", name), contractSession), true, name);
+  }
+  for (const name of ["IDENTITY.md", "identity.md", "Identity.MD"]) {
+    assert.equal(await isBlocked("write", join(ownWorkspace, name), contractSession), true, name);
+    assert.equal(await isBlocked("write", join(ownWorkspace.toLowerCase(), name), contractSession), true, name);
+  }
+  assert.equal(await isBlocked("write", join(ownWorkspace, "outbox", "report.md"), contractSession), false);
+  const resultName = RUNTIME_RESULT_FILE.toUpperCase();
+  assert.equal(await isBlocked("write", join(ownWorkspace, resultName), contractSession), true);
+  assert.equal(await isBlocked("write", join(ownWorkspace, "outbox", resultName), contractSession), false);
+  assert.equal(await isBlocked("read", contractSession.contractOutput.toUpperCase(), contractSession), true);
+});
+
+test("a contract session cannot probe another agent's linked inbox through a case variant", ONLY_WINDOWS, async () => {
+  const treeInbox = join(root, "tree", "inbox-TC-9");
+  mkdirSync(treeInbox, { recursive: true });
+  rmSync(join(otherWorkspace, "inbox"), { recursive: true });
+  await linkDirectory(treeInbox, join(otherWorkspace, "inbox"));
+  for (const segment of ["inbox", "INBOX", "Inbox"]) {
+    const target = `${otherWorkspace}\\${segment}\\contract.json`;
+    assert.equal(await isBlocked("read", target, { contractOutput: join(root, "out", "TC-winpath.md") }), true, segment);
   }
 });
 
