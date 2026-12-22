@@ -55,7 +55,6 @@ import {
   composeGraphGroup,
 } from "./admin-surface-graph-operations.js";
 import { authorSkillSurface } from "../skill-author.js";
-import { buildWikiRagIndex } from "../../knowledge/wiki-rag-store.js";
 import { buildKbIndex } from "../../knowledge/knowledge-base.js";
 import {
   addKnowledgeBaseSource,
@@ -283,9 +282,9 @@ const ADMIN_SURFACE_OPERATION_HANDLERS = Object.freeze({
       runtimeContext,
     }, logger),
   }),
-  // wiki-only RAG 增量 reindex。buildWikiRagIndex 永远返回 {ok:true,...}（degraded
+  // wiki-only RAG 增量 reindex。buildKbIndex("wiki") 永远返回 {ok:true,...}（degraded
   // 时也是 ok:true）—— executor 把 {ok:false} 当失败会回滚，故此处必须保持 ok:true。
-  "apply.wiki_reindex": async ({ payload, logger }) => ({ ...(await buildWikiRagIndex({ force: payload?.force === true, logger })) }),
+  "apply.wiki_reindex": async ({ payload, logger }) => ({ ...(await buildKbIndex("wiki", { force: payload?.force === true, logger })) }),
   // 知识库:加源(自动建索引,库不存在则新建)。addKnowledgeBaseSource 校验失败会 throw（safe
   // surface 无 pre-apply 快照→无回滚副作用,throw 即清晰失败,无状态改动）。buildKbIndex 永 ok:true。
   "apply.knowledge_add": async ({ payload, logger }) => {

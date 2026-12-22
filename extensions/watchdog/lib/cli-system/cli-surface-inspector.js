@@ -34,7 +34,6 @@ import {
   readTreeIndexes,
 } from "../archive/run-tree-inspect.js";
 import { loadCapabilityRegistry } from "../management/capability-registry.js";
-import { searchWiki } from "../knowledge/wiki-rag-search.js";
 import { summarizeKnowledgeBases, searchKb, searchAgentKnowledge } from "../knowledge/knowledge-base.js";
 import { listCharts } from "../control-plane/chart-registry.js";
 import { listKnowledgeEvalSets } from "../knowledge/knowledge-eval-registry.js";
@@ -156,9 +155,9 @@ const INSPECT_SOURCES = Object.freeze({
   },
   // inspect.capability_registry → capability registry 组装快照（无参；route 观测读）
   "inspect.capability_registry": () => loadCapabilityRegistry(),
-  // inspect.knowledge_search → wiki-RAG 语义检索（embed query → cosine top-K over wiki-only index）。
-  // searchWiki 永不 throw（embed/index 不可用 → degraded），不污染 operator 路径。
-  "inspect.knowledge_search": ({ query, topK } = {}) => searchWiki(query, { topK: Number(topK) || 5 }),
+  // inspect.knowledge_search → wiki 库 hybrid 检索。searchKb 永不 throw（embed/index 不可用 → degraded），
+  // 不污染 operator 路径。
+  "inspect.knowledge_search": ({ query, topK } = {}) => searchKb("wiki", query, { topK: Number(topK) || 5 }),
   // inspect.knowledge_bases → 多知识库注册表概览(库/chunk 数/源),供管理 UI + operator 发现可检索的库
   "inspect.knowledge_bases": () => summarizeKnowledgeBases(),
   // inspect.charts → chart 控制面注册表全量已规范化列表(非真值,charts.json)。收口直读 store 旁路。

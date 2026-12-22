@@ -83,11 +83,11 @@ wiki Δ+0.056 p=0.125,MDE 均大于效应;分级降 sd 路线已证伪)。差分
 
 ## T6|结构债(小、明确)
 
-- [ ] wiki 双入口真值分裂:`searchWiki` 直读索引拿不到 spec,per-KB 参数会单入口静默失效。T1/T3 前收敛。
-- [ ] 种子 spec `sources:["wiki"]` 死字段(builder 短路在前),防"统一路径"引爆 chunk id。
 - [ ] 休眠开关 wire-or-delete:`result-diversity.js` 绑 T5 裁决;`rag-graded-eval.js`/`rag-stats.js`
       归评测工具面(尺子,合法保留)。
 - [ ] `mid` 片 12 题(备忘录 41-80)补对抗审查后入集。
+      **阻塞(2026-12-22 核)**:语料 `use guide/` 不在本仓(未入 git),对抗审查没有原文可对;
+      要在持有备忘录原文的机器上做。
 
 ## T7|评测规矩修正(2026-08 实测教训成文)
 
@@ -111,3 +111,7 @@ pooling 物理封死)| contextual retrieval(违反本地跑;官方数字无独�
   memos 降级出 grounding | v187/188 sourcePath 统一 | v192 测量基础设施(重放台/统计尺/MDE)
 - 分级相关性路线:**已证伪归档**(降 sd 同时降效应,净变差)—— 标注保留(65 例)供 nDCG 视角,
   但不再作为"解锁 IDF 认证"的路径。
+- **T6 wiki 双入口收敛**(2026-12-22):`searchWiki`/`searchWikiVector` 删除,检索唯一入口
+  `searchKb("wiki")`,建库唯一入口 `buildKbIndex("wiki")`(开机 reindex 与 `apply.wiki_reindex` 都改走它)。
+  证据:`tests/wiki-single-entry.test.js` —— 检索消费者逐个断言 + 源扫描(`lib/knowledge` 之外零直调)。
+- **T6 种子 spec 死字段**(2026-12-22):`sources:["wiki"]` 删除;概览面 `sources` 仍输出数组(wiki 为空)。

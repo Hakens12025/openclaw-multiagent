@@ -21,14 +21,13 @@ const SEED_KNOWLEDGE_BASES = Object.freeze([
     id: "wiki",
     label: "系统 Wiki",
     kind: "builtin",
-    scope: "global",
-    sources: Object.freeze(["wiki"]), // wiki/ 目录(已排除 meta 页 index/log/schema/status)
+    scope: "global", // 语料 = wiki/ 目录,由 wiki-rag-store.readWikiPages 定(已排除 meta 页),不是 spec 参数
   }),
 ]);
 
 // 内置种子 ∪ 持久用户库。种子在前;normalizeKnowledgeBaseSpec 已拒绝 id="wiki" 的用户库 → 不会撞。
 export async function listKnowledgeBaseSpecs() {
-  const seed = SEED_KNOWLEDGE_BASES.map((kb) => ({ ...kb, sources: [...kb.sources] }));
+  const seed = SEED_KNOWLEDGE_BASES.map((kb) => ({ ...kb }));
   const persisted = await listPersistedKnowledgeBases().catch(() => []);
   return [...seed, ...persisted.filter((kb) => kb.id !== "wiki")];
 }
@@ -144,7 +143,7 @@ export async function summarizeKnowledgeBases() {
       kind: spec.kind,
       scope: spec.scope,
       agentId: spec.agentId || null,
-      sources: spec.sources,
+      sources: spec.sources || [],
       temporal: spec.temporal === true,                 // Phase5:时态库标记(UI/operator 可见)
       metadataRules: spec.metadataRules || null,         // Phase5:提取规则(管理页编辑用)
       conflict: spec.conflict || null,                   // Phase5 v151:分歧派生配置

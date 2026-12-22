@@ -222,8 +222,8 @@ _operator 消费的知识层：wiki-RAG hybrid 检索(向量 cosine+词法 BM25-
 - **向量库·切分·索引 (store)** — flat-JSON 向量库：切块→sha256 增量复用向量→写索引；提供 cosine 与 BM25-lite 两种 top-K 检索
   - 功能: `buildWikiRagIndex/embedChunkPlanToIndex` `searchWikiRag (cosine)` `searchWikiRagLexical (BM25-lite)` `buildChunkPlanForSources/isTextFile` `extractChunkMeta`
   - 文件: `lib/knowledge/wiki-rag-store.js`
-- **hybrid 检索·查询改写·融合 (search)** — 对已加载索引做 查询改写→词法+向量→RRF 融合 的 hybrid 检索核心；wiki 与任意 KB 共用同一入口
-  - 功能: `hybridSearchOverIndex` `rewriteQuery (剥疑问/礼貌脚手架保 WHY)` `rrfFuse (RRF k=60)` `searchWiki/searchWikiVector` `deriveConflictHints`
+- **hybrid 检索·查询改写·融合 (search)** — 对已加载索引做 查询改写→词法+向量→RRF 融合 的 hybrid 检索核心；按库检索的唯一入口是 `searchKb`(wiki 也走它)
+  - 功能: `hybridSearchOverIndex` `rewriteQuery (剥疑问/礼貌脚手架保 WHY)` `rrfFuse (RRF k=60)` `deriveConflictHints`
   - 文件: `lib/knowledge/wiki-rag-search.js`
 - **rerank + judge (LLM 二级)** — 可选 LLM listwise rerank(默认关)+本地 LLM-as-judge(ollama chat/json，防御式解析)
   - 功能: `rerankResults/applyRanking` `ollamaChatJson` `parseJudgeJson` `buildLocalRagJudge`

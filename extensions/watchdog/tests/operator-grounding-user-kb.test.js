@@ -6,7 +6,7 @@
  * (实测:用户库数=0,因为建了也没人读)。改为 searchAgentKnowledge(agentId,{includeGlobal:true})。
  *
  * 两条必须锁住的性质:
- *  ① 零回归 — 无用户库时 bound=[wiki],结果与 searchWiki 逐条一致(operator 现有 grounding 不变)
+ *  ① 零回归 — 无用户库时 bound=[wiki],结果与 searchKb("wiki") 逐条一致(operator 现有 grounding 不变)
  *  ② 新能力 — 存在 global 用户库时,其内容能进 operator 的 retrievedNotes,且带 kbId 出处标注
  */
 
@@ -17,9 +17,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { retrieveGroundingNotes } from "../lib/operator/operator-knowledge.js";
-import { searchWiki } from "../lib/knowledge/wiki-rag-search.js";
 import { addKnowledgeBaseSource, removeKnowledgeBase } from "../lib/knowledge/knowledge-base-registry.js";
-import { buildKbIndex, listKnowledgeBaseSpecs } from "../lib/knowledge/knowledge-base.js";
+import { buildKbIndex, listKnowledgeBaseSpecs, searchKb } from "../lib/knowledge/knowledge-base.js";
 import { knowledgeBaseIndexFile } from "../lib/control-plane/control-plane-paths.js";
 import { AGENT_IDS } from "../lib/agent/agent-metadata.js";
 import { embedText } from "../lib/knowledge/wiki-rag-embed.js";
@@ -40,27 +39,27 @@ test("note 形状不变:{title,sourcePath,excerpt},excerpt 截断 500", async ()
 test("不传 agentId → 纯 wiki 路径(旧行为保留,viz/其它调用方不受影响)", { skip: !ollamaUp }, async () => {
   const q = "operator 控制面";
   const notes = await retrieveGroundingNotes(q, 4);
-  const { results } = await searchWiki(q, { topK: 4 });
+  const { results } = await searchKb("wiki", q, { topK: 4 });
   assert.deepEqual(notes.map((n) => n.sourcePath), results.map((r) => r.sourcePath));
   assert.ok(notes.every((n) => n.kbId === undefined), "纯 wiki 路径不应带 kbId 字段");
 });
 
 // 不变量测试(不依赖环境快照):断言随实际存在的 global 库数量分档。
-// 早先这里硬断言「与 searchWiki 逐条同序」,结果本机一建 memos 库就红——那是把「当时的环境」
+// 早先这里硬断言「与 searchKb("wiki") 逐条同序」,结果本机一建 memos 库就红——那是把「当时的环境」
 // 当成了「要锁的性质」。真正要锁的是两条:
-//   ① 只有 wiki 时 → 退化成单表,与旧 searchWiki 完全同序(全新部署的零回归保证)
+//   ① 只有 wiki 时 → 退化成单表,与单库 searchKb("wiki") 完全同序(全新部署的零回归保证)
 //   ② 有别的 global 库时 → wiki 仍进得来(新库不得把 wiki grounding 挤空)
 test("不变量:只有 wiki 时同序;有其它 global 库时 wiki 不被挤空", { skip: !ollamaUp }, async () => {
   const q = "传送带 inbox outbox";
   const globals = (await listKnowledgeBaseSpecs()).filter((s) => s.scope === "global");
   const viaAgent = await retrieveGroundingNotes(q, 4, { agentId: AGENT_IDS.OPERATOR });
-  const { results } = await searchWiki(q, { topK: 4 });
+  const { results } = await searchKb("wiki", q, { topK: 4 });
 
   if (globals.length === 1) {
     assert.deepEqual(
       viaAgent.map((n) => n.sourcePath),
       results.map((r) => r.sourcePath),
-      "只有 wiki 时 round-robin 退化成单表,应与旧 searchWiki 完全同序",
+      "只有 wiki 时 round-robin 退化成单表,应与单库检索完全同序",
     );
     return;
   }

@@ -1,7 +1,7 @@
 // lib/knowledge/wiki-rag-eval.js — wiki-RAG 召回率评测(recall@k + MRR)
 //
 // 纯函数:接收 searchFn(query,{topK})→{ok,results:[{sourcePath,...}]}，对评测集逐条算
-// 期望 sourcePath 出现在 top-k 的命中。可单测(fake searchFn,无 ollama)+ live(真 searchWiki)。
+// 期望 sourcePath 出现在 top-k 的命中。可单测(fake searchFn,无 ollama)+ live(真 searchKb("wiki"))。
 // 判定单位=sourcePath（section 级 heading 太细,见 wiki-rag-store 搜索结果形状）。
 
 // Phase5 v153:case 可选声明 asOf(点时评测,防未来泄漏)、verdictStatus(undecided 不计入 recall)、
