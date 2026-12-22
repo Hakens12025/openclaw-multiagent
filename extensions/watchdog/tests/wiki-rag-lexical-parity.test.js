@@ -47,6 +47,7 @@ async function writeFakeConfig(wikiRag = {}) {
 }
 await writeFakeConfig(); // 默认伪配置:无 lexicalScoring 键 = 缺省档
 process.env.HOME = FAKE_HOME;
+process.env.USERPROFILE = FAKE_HOME; // homedir() 在 Windows 上读的是它
 
 const { lexicalTermsForQuery, searchWikiRagLexical } = await import("../lib/knowledge/wiki-rag-store.js");
 const { buildLexicalScorer, resolveWikiRagLexicalConfig } = await import("../lib/knowledge/wiki-rag-lexical.js");

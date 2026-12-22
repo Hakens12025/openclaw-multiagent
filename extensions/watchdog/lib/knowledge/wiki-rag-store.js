@@ -7,7 +7,7 @@
 // chunks re-embed. Cosine search is hand-rolled (no math lib).
 
 import { readdir, readFile, stat } from "node:fs/promises";
-import { join, relative, sep } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import { createHash } from "node:crypto";
 
 import { splitMarkdownSections, stripMarkdownNoise, extractFrontMatter } from "../core/markdown-sections.js";
@@ -287,7 +287,7 @@ export async function readSourceFiles(sources, { logger } = {}) {
   for (const source of list) {
     const src = String(source || "").trim();
     if (!src) continue;
-    const abs = src.startsWith("/") ? src : join(OC, src);
+    const abs = isAbsolute(src) ? src : join(OC, src);
     let info;
     try { info = await stat(abs); } catch { logger?.warn?.(`[watchdog] kb source missing: ${src}`); continue; }
     if (info.isDirectory()) {

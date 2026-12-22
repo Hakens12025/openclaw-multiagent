@@ -11,6 +11,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { join } from "node:path";
 
 import {
   GRID_VARIANTS,
@@ -52,14 +53,14 @@ test("首格 = {off, N=0} 生产等价基线(headingPrefix 关 + cap=0 时 capPe
 // ── 影子索引路径 ─────────────────────────────────────────────────────────────
 
 test("shadowIndexPath:固定落在缓存目录下的 chunkctx-<kb>-<臂>-index.json", () => {
-  assert.equal(shadowIndexPath("/x/.replay-cache", "memos", "off"), "/x/.replay-cache/chunkctx-memos-off-index.json");
-  assert.equal(shadowIndexPath("/x/.replay-cache", "memos", "on"), "/x/.replay-cache/chunkctx-memos-on-index.json");
-  assert.equal(shadowIndexPath("/x/.replay-cache", "wiki", "on"), "/x/.replay-cache/chunkctx-wiki-on-index.json");
+  assert.equal(shadowIndexPath("/x/.replay-cache", "memos", "off"), join("/x/.replay-cache", "chunkctx-memos-off-index.json"));
+  assert.equal(shadowIndexPath("/x/.replay-cache", "memos", "on"), join("/x/.replay-cache", "chunkctx-memos-on-index.json"));
+  assert.equal(shadowIndexPath("/x/.replay-cache", "wiki", "on"), join("/x/.replay-cache", "chunkctx-wiki-on-index.json"));
 });
 
 test("shadowIndexPath:kbId 白名单与 knowledgeBaseIndexFile(control-plane-paths.js:49-53)同规则;未知臂/空 id 抛错", () => {
   // 穿越字符(空格、斜杠、点)被剥除后仍生成同目录内的安全文件名
-  assert.equal(shadowIndexPath("/c", "me mos/../x", "on"), "/c/chunkctx-memosx-on-index.json");
+  assert.equal(shadowIndexPath("/c", "me mos/../x", "on"), join("/c", "chunkctx-memosx-on-index.json"));
   assert.throws(() => shadowIndexPath("/c", "///", "on"), /invalid knowledge base id/);
   assert.throws(() => shadowIndexPath("/c", "", "off"), /invalid knowledge base id/);
   assert.throws(() => shadowIndexPath("/c", "memos", "ON"), /unknown variant/);
