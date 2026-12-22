@@ -43,6 +43,9 @@ import { inspectCliRuntimeState } from "./cli-runtime-inspector.js";
 import { getCliSystemSurface } from "./cli-surface-registry.js";
 import { tryReadTraceRowsFromDb } from "../record-plane/record-reader.js";
 import { joinRunRecords, resolveRunTarget } from "../archive/run-join.js";
+import { RUN_LEDGER_FIELDS, RUN_LEDGER_SCHEMA_VERSION, readRunLedger } from "../record-plane/run-ledger.js";
+import { queryRunLedger } from "../record-plane/run-ledger-query.js";
+import { summarizeRunHealth } from "../record-plane/run-ledger-health.js";
 
 // Path-segment guard for inspect surfaces that build filesystem paths from agentId/sessionId. The HTTP
 // /watchdog/inspect route forwards query params verbatim (routes/api.js), so an unchecked ".." or path
@@ -56,6 +59,9 @@ function assertSafePathSegment(value, label) {
   }
   return v;
 }
+
+const isTrue = (value) => value === true || value === "true";
+const LEDGER_UNAVAILABLE = Object.freeze({ ok: false, error: "records DB 缺席或不可读" });
 
 const INSPECT_SOURCES = Object.freeze({
   // inspect.agent_groups → GroupSession 运行态（active + recent，组内成员完成状态）。
@@ -154,6 +160,25 @@ const INSPECT_SOURCES = Object.freeze({
     if (!target) return { found: false, query: key };
     return joinRunRecords({ threadId: target.threadId, runId: target.runId });
   },
+  // inspect.run_ledger → 运行账查询(过滤/排序/聚合/抽样),语法见 run-ledger-query.js。写错的查询抛错。
+  "inspect.run_ledger": ({ describe, includeSynthesized, ...query } = {}) => {
+    if (isTrue(describe)) return { ok: true, schemaVersion: RUN_LEDGER_SCHEMA_VERSION, fields: RUN_LEDGER_FIELDS };
+    const ledger = readRunLedger({ includeSynthesized: isTrue(includeSynthesized) });
+    if (!ledger) return LEDGER_UNAVAILABLE;
+    return { ok: true, schemaVersion: RUN_LEDGER_SCHEMA_VERSION, total: ledger.rows.length, ...queryRunLedger(ledger.rows, query, ledger) };
+  },
+  // inspect.run_health → 按 agent 累积的运行健康 + 按 agent×ISO 周的快照,由运行账现算。
+  "inspect.run_health": ({ agentId } = {}) => {
+    const ledger = readRunLedger();
+    if (!ledger) return LEDGER_UNAVAILABLE;
+    const id = normalizeString(agentId);
+    const scoped = id ? ledger.rows.filter((row) => row.agentId === id) : ledger.rows;
+    return {
+      ok: true,
+      agents: summarizeRunHealth(scoped, { by: ["agentId"] }),
+      weekly: summarizeRunHealth(scoped, { by: ["agentId", "week"] }),
+    };
+  },
   // inspect.capability_registry → capability registry 组装快照（无参；route 观测读）
   "inspect.capability_registry": () => loadCapabilityRegistry(),
   // inspect.knowledge_search → wiki 库 hybrid 检索。searchKb 永不 throw（embed/index 不可用 → degraded），
@@ -187,7 +212,7 @@ const INSPECT_SOURCES = Object.freeze({
     searchAgentKnowledge(normalizeString(agentId), query, {
       topK: Number(topK) || 5,
       asOf: normalizeString(asOf) || null,
-      includeGlobal: includeGlobal === true || includeGlobal === "true",
+      includeGlobal: isTrue(includeGlobal),
     }),
 });
 
