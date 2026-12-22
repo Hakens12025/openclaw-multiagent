@@ -26,7 +26,7 @@
 | [AgentBinding](concepts/agent-binding.md) | 装配真值：绑定 role/skills/tools/model/policies 到 agent | 设计冻结 |
 | [Graph Edge](concepts/graph-edge.md) | **固定管线**的定义;动态协作已不查图边,`metadata.pipeline` 分开两种读法 | 演化中 |
 | [合约 (Contract)](concepts/contract.md) | 任务载体，携带 assignee/replyTo，DRAFT 已消除 | 核心稳定 |
-| [记录面 (Record Plane)](concepts/record-plane.md) | 记账收口 SQLite 单库:run_event/trace_event 两账,(sessionKey,seq) 唯一索引拒双写者;文件账/哈希链已于 v232 退役 | **终态(2026-08-24)** |
+| [记录面 (Record Plane)](concepts/record-plane.md) | 记账收口 SQLite 单库:run_event/trace_event 两账,(sessionKey,seq) 唯一索引拒双写者;文件账/哈希链已于 v232 退役;运行账 = 其只读投影 | **终态(2026-08-24)**,运行账 2026-12-22 |
 | [Loop](concepts/loop.md) | **已退役 2026-08-18**：LoopSpec/LoopSession/start_loop/graph.loop.* 全删；环由 detectCycles 识别，时间维回落到传送带逐跳推进 | 已退役（历史页） |
 | [投递 (Delivery)](concepts/delivery.md) | 统一结果回送：terminal + system_action return variants | 稳定 |
 | [Agent 工作空间](concepts/agent-workspace.md) | 物理隔离的空间模型;三类空间与权限;**交接是它的推论** | 稳定/有未决张力 |
@@ -71,7 +71,7 @@
 
 | 页面 | 摘要 | 状态 |
 |------|------|------|
-| [知识库/RAG 检索](concepts/knowledge-rag.md) | hybrid(qwen3 向量+BM25-lite+RRF)多库检索；时序元数据+分歧派生+recall/faithfulness 评测+per-agent 消费 | 演化中(v145-162) |
+| [知识库/RAG 检索](concepts/knowledge-rag.md) | hybrid(qwen3 向量+BM25-lite+RRF)多库检索；时序元数据+分歧派生+评测与证据分级+健康度+FC 工具面(wiki 整页) | 演化中(v145-162,2026-12-22) |
 
 ## 隐喻与框架
 

@@ -1,5 +1,14 @@
 # Wiki Operation Log
 
+## [2026-12-22] ingest | RAG 双入口收敛 + 整页返回 + 证据分级 + 运行账投影
+
+- 承 `extensions/watchdog/docs/rag-todo.md` 的 T1/T2/T6/T7;裁决、阻塞与待测项以该文件为准。
+- `concepts/knowledge-rag.md`:代码路径改到 `lib/knowledge/`;加 FC 工具面(wiki 整页返回、`read_wiki`)、
+  `lexicalOnly` 库、ghostHitRate 健康度、「评测怎么下结论」一节(尺子 / 守卫两种角色,认证 / 方向性两级)。
+- `concepts/record-plane.md`:加「运行账」一节 —— 不建 JSONL 台账,records.db 的只读投影 +
+  `inspect.run_ledger` / `inspect.run_health` + `run-notes` 词法库。
+- `decisions/platform-service-fc-family.md`:增补 `submit_output` 可选自评(只入账,不进判定)。
+
 ## [2026-08-28] lint | 活文档死代码路径清扫(wiki 包)
 
 - 门 = `node scripts/check-doc-paths.js`(活文档死引用即红)。本批清 wiki 名下 11 文件全部失效路径引用:

@@ -31,13 +31,13 @@
 
 | ID | 层 | 拥有什么 | 文件数 |
 |----|----|----------|--------|
-| **L0** | 内核·运行时 (Kernel / Runtime) | gateway 进程地基：插件装配、hook 事件、全局 state/store 单例、会话追踪、agent_end 阶段编排与崩溃/超时/硬停生命周期、record-plane 记账(`control-plane/records.db` 唯一记账真值,v232) | 52 |
+| **L0** | 内核·运行时 (Kernel / Runtime) | gateway 进程地基：插件装配、hook 事件、全局 state/store 单例、会话追踪、agent_end 阶段编排与崩溃/超时/硬停生命周期、record-plane 记账(`control-plane/records.db` 唯一记账真值,v232) | 54 |
 | **L1** | 通讯·传输协议 (Transport / Protocol) | 代码硬路径的传输原语：传送带派工(pipeline 边解下一跳+投递图边校验→FIFO排队→闲时投递→唤醒) + inbox/outbox 邮箱 + replyTo 回传 + SSE 广播 + ingress 外部入口 + system_action 运行时 | 53 |
 | **L2** | 协作·编排 (Collaboration / Orchestration) | 谁能和谁协作、以什么拓扑：graph(边=固定管线定义+传送带投递授权，含环检测) + collaboration-intent-policy(动态协作授权单源) + agent-group(空间原语) + contract 状态机与结局判定(单个协作单元生命周期真值) | 22 |
 | **L3** | Agent执行·安全沙箱 (Agent-Execution / Security) | 单个 agent 干活时的守卫边界：before/after-tool-call 复合拦截 + 路径/写/输出/工具预算 + per-role 能力预设 + dispatch 跳数守卫 + [ACTION] 解析(注入硬化) | 10 |
 | **L4** | 提示词装配 (Prompt-Assembly) | 按六层模型(①框架②工具③skill头④role⑤SOUL⑥wake)组装系统提示词，两条路径分流(直连 vs 派工，sessionKey 判定)，IDENTITY(托管)与 SOUL(用户拥有)解耦 | 25 |
 | **L5** | 交付·产物 (Delivery / Artifacts) | 产物如何生成、独立留存、整包流转到下游 inbox/upstream/，上游上下文有界注入与溢出压缩，contract.output 别名规范化，用户可见产出判定 | 5 |
-| **L6** | 知识·RAG (Knowledge / RAG) | operator 消费的知识层：wiki-RAG hybrid 检索(向量 cosine+词法 BM25-lite RRF 融合+查询改写) + 多知识库注册表/任意文件 ingestion + recall@k·MRR·faithfulness 评测，0 外部依赖优雅退化 | 11 |
+| **L6** | 知识·RAG (Knowledge / RAG) | operator 消费的知识层：wiki-RAG hybrid 检索(向量 cosine+词法 BM25-lite RRF 融合+查询改写) + 多知识库注册表/任意文件 ingestion + recall@k·MRR·faithfulness 评测，0 外部依赖优雅退化 | 15 |
 | **L7** | 验证·测试 (Verification / Test) | 如何验证系统正确性：formal-runtime 测试系统(CheckResult+E-码注册表+预设→suite 驱动+CLI，产 failures-first 报告)。harness 塑形判定已退役(v226) | 58 |
 | **L8** | 调度·自动化 (Schedule / Automation) | cron/schedule 到点触发 + automation 自治轮次的注册与运行，把任务文本投到目标 agent :main 直连会话；schedule=一次性命令触发，automation=多轮自改善回路(编织决策收敛/治理画像沉淀) | 19 |
 | **L9** | 控制面·元层 (Control-plane / Meta-agent) | 元 agent(operator+viz-master)经 cli-system 四表面(inspect/apply/verify/observe)零旁路读写系统结构本身，配 structure-snapshot 原子回滚+表面所有权守卫，回答如何安全改系统表象/结构 | 90 |
@@ -71,6 +71,9 @@ _gateway 进程地基：插件装配、hook 事件、全局 state/store 单例�
 - **记录面 (record plane · 记账真值)** — v232 终态：`control-plane/records.db`(SQLite WAL)是唯一记账真值，单宽表 kind=run_event|trace_event，gseq≡id 全局序，因果边+锚点落库；失败纪律 run_event 写失败无降级外抛 / trace_event 容错入 record_rejected；体检 `scripts/record-reconcile.js`(exit 0/1/2)、查账 `scripts/run-inspect.js <id>`
   - 功能: `writeRunEvents/writeTraceEvent` `tryReadRunEventsFromDb/tryReadTraceEventsFromDb` `getGlobalRange` `validateCausality` `openDatabase/resolveRecordDbPath`
   - 文件: `lib/record-plane/database.js` `lib/record-plane/record-writer.js` `lib/record-plane/record-reader.js` `lib/record-plane/validate-causality.js` `lib/record-plane/schema.sql`
+- **运行账 (run ledger)** — records.db 的只读投影,一行 = 一个 (runId, contractId),现算不落盘；字段标出身 system/agent/derived；出口 `inspect.run_ledger`(过滤/排序/聚合/分层抽样) `inspect.run_health`(自报 vs 实测偏差、周快照)
+  - 功能: `readRunLedger/projectRunLedger` `queryRunLedger` `summarizeRunHealth`
+  - 文件: `lib/record-plane/run-ledger.js` `lib/record-plane/run-ledger-query.js` `lib/record-plane/run-ledger-health.js`
 - **会话追踪与会话键** — 创建 TrackingState、会话键编解码、把 inbox 信封绑定为会话合约
   - 功能: `createTrackingState` `buildAgentContractSessionKey/parse` `bindInboxContractEnvelope` `bindInboxArtifactContext`
   - 文件: `lib/session/session-tracking-state.js` `lib/session/session-keys.js`
@@ -237,6 +240,13 @@ _operator 消费的知识层：wiki-RAG hybrid 检索(向量 cosine+词法 BM25-
 - **per-KB 评测集·运行 (knowledge-eval)** — per-KB 评测集持久(query→expectedSourcePath)+跑 recall/faithfulness 运行并存摘要
   - 功能: `runKnowledgeEval/runKnowledgeFaithfulness` `listKnowledgeEvalRuns` `saveKnowledgeEvalSet/deleteKnowledgeEvalSet` `normalizeKnowledgeEvalSet`
   - 文件: `lib/knowledge/knowledge-eval-registry.js` `lib/knowledge/knowledge-eval-runner.js`
+- **知识库健康度 (health)** — ghostHitRate 在同一评测集上的走势,由运行历史派生；出口 `inspect.knowledge_health`
+  - 文件: `lib/knowledge/knowledge-health.js`
+- **检索 FC 工具面 (toolface)** — agent 在 tool loop 里自行检索：`search_knowledge`(wiki 命中给整页,其它库给摘录) `read_wiki`(页表/按页全文,路径须与页表逐字相等)
+  - 功能: `buildKnowledgeTools/listKnowledgeToolNames` `loadWikiPages/readWikiPage`
+  - 文件: `lib/knowledge/knowledge-toolface.js` `lib/knowledge/wiki-pages.js`
+- **运行账自由文本库 (run-notes)** — 从运行账导出申报摘要/失败原因/阻碍等 → 普通用户库(词法-only,绑 operator)；入口 `apply.run_notes_reindex`,不跑就不存在
+  - 文件: `lib/knowledge/run-notes.js`
 - **operator 消费边 (grounding)** — 把 wiki-RAG 结果映射成 {title,sourcePath,excerpt} grounding notes 注入 operator 上下文
   - 文件: `lib/operator/operator-knowledge.js`
   - ⚠ 2026-08-19：`operator-knowledge-library.js` 已不存在，`retrieveWikiGroundingNotes` 等函数名全库零命中（grounding 已改走 `searchAgentKnowledge`），功能行待复核。（非回路退役造成）
@@ -585,7 +595,7 @@ watchdog/  (extension root)
 > **2026-08-26 补核**：L10 清单已整体换成 v233 新 SPA(`ui/`)现状（旧 dashboard-*.js 全部已删）；L0 清单补入 `lib/record-plane/`(v232)。
 > L7 清单中 `lib/harness/*` 条目对应文件已随 harness 退役删除(v226)，保留为历史记录。
 
-<details><summary><b>L0 内核·运行时</b> — 52 文件</summary>
+<details><summary><b>L0 内核·运行时</b> — 54 文件</summary>
 
 - `hooks/agent-end.js` · Hook 事件系统
 - `hooks/before-agent-start.js` · Hook 事件系统
@@ -612,6 +622,9 @@ watchdog/  (extension root)
 - `lib/record-plane/database.js` · 记录面 (record plane · 记账真值)
 - `lib/record-plane/record-reader.js` · 记录面 (record plane · 记账真值)
 - `lib/record-plane/record-writer.js` · 记录面 (record plane · 记账真值)
+- `lib/record-plane/run-ledger-health.js` · 运行账 (run ledger)
+- `lib/record-plane/run-ledger-query.js` · 运行账 (run ledger)
+- `lib/record-plane/run-ledger.js` · 运行账 (run ledger)
 - `lib/record-plane/schema.sql` · 记录面 (record plane · 记账真值)
 - `lib/record-plane/validate-causality.js` · 记录面 (record plane · 记账真值)
 - `lib/runtime-follow-up-lease.js` · Runtime 信号·故障·硬停
@@ -782,12 +795,16 @@ watchdog/  (extension root)
 
 </details>
 
-<details><summary><b>L6 知识·RAG</b> — 11 文件</summary>
+<details><summary><b>L6 知识·RAG</b> — 15 文件</summary>
 
 - `lib/knowledge/knowledge-base-registry.js` · 多知识库注册表·ingestion (KB) ⚠→`lib/knowledge/`
 - `lib/knowledge/knowledge-base.js` · 多知识库注册表·ingestion (KB) ⚠→`lib/knowledge/`
 - `lib/knowledge/knowledge-eval-registry.js` · per-KB 评测集·运行 (knowledge-eval) ⚠→`lib/knowledge/`
 - `lib/knowledge/knowledge-eval-runner.js` · per-KB 评测集·运行 (knowledge-eval) ⚠→`lib/knowledge/`
+- `lib/knowledge/knowledge-health.js` · 知识库健康度 (health)
+- `lib/knowledge/knowledge-toolface.js` · 检索 FC 工具面 (toolface)
+- `lib/knowledge/run-notes.js` · 运行账自由文本库 (run-notes)
+- `lib/knowledge/wiki-pages.js` · 检索 FC 工具面 (toolface)
 - `lib/operator/operator-knowledge.js` · operator 消费边 (grounding)
 - `lib/knowledge/wiki-rag-embed.js` · embed 客户端 ⚠→`lib/knowledge/`
 - `lib/knowledge/wiki-rag-eval.js` · 召回评测引擎 (eval) ⚠→`lib/knowledge/`

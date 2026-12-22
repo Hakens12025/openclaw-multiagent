@@ -6,6 +6,8 @@
 
 **建**：`submit_output(status?, summary?, reason?)`
 
+**增补（2026-12-22）**：`submit_output` 加可选自评 `quality` / `fidelity`（1-5）、`assumptions` / `blockers` / `deviations`。它们只进 `declared` 事件、不写进判定面读取的 `submittedOutput`：系统观察，不听自述；自评的唯一用途是与平台实测对照（见[记录面](../concepts/record-plane.md)的运行账）。
+
 **缓建（成对）**：`submit_plan` + `report_progress`
 
 **词表占位**：`PLATFORM_SERVICE_TOOLS` 表一次成型，三行都在场，缓建的两行 `exposedAsTool: false`。与 `collaboration-intent-policy` 里 `create_task` 的处理同款——在词表里可被识别为"已知但未开放"，而不是"未知"。
