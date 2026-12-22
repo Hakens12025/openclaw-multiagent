@@ -1,4 +1,11 @@
 #!/bin/bash
+#
+# QQ 渠道专用的 SSH 隧道(可选):-R 反向隧道 + -L 本地转发,断线自动重连,前台常驻不返回。
+#
+# openclawctl.js start(以及转发到它的 start.sh)不会拉起本脚本。用到它的只有两处:
+#   - scripts/ssh-tunnel-service.sh:macOS 上装成 launchd 常驻服务;
+#   - skills/qqbot-repair:排障时手动运行。
+# LLM 出站不走这里的 -L 端口,走 profiles/default.env 的 OPENCLAW_HTTPS_PROXY。
 
 OPENCLAW_DIR="$HOME/.openclaw"
 

@@ -2,6 +2,9 @@
 /**
  * OpenClaw V2 模型基准测试框架
  *
+ * LEGACY:仅供历史参考,不要在此扩展。它驱动的 contractor agent 已退役,不在
+ * openclaw.example.json 里;测试唯一入口是 extensions/watchdog/test-runner.js(CLAUDE.md §5.2)。
+ *
  * 独立运行，不依赖 LLM 监控。通过 SSE 事件流 + 文件系统检查自动评估。
  *
  * 用法：node benchmark.js [--model ark-openai/minimax-m2.5] [--test all|chain|contractor|worker|security]
