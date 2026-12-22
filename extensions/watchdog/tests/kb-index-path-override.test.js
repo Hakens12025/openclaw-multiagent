@@ -88,6 +88,7 @@ test(
         buildWikiRagIndex: async (opts = {}) => { calls.push(opts); return { ok: true, chunkCount: 0 }; },
         loadRagIndexFile: async () => ({ model: null, builtAt: null, chunks: [] }),
         embedChunkPlanToIndex: async () => ({ ok: true, chunkCount: 0 }),
+        writeLexicalOnlyIndex: async () => ({ ok: true, chunkCount: 0 }),
         buildChunkPlanForSources: async () => [],
       },
     });
