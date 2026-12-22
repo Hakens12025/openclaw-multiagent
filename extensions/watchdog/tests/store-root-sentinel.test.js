@@ -6,6 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { CONTROL_PLANE_PATHS, resolveOwnedStorePath } from "../lib/control-plane/control-plane-paths.js";
 import { resolveThreadsRoot, resolveContractIndexFile } from "../lib/archive/thread-tree-store.js";
@@ -75,7 +76,7 @@ test("非测试进程(无 NODE_TEST_CONTEXT)且无种子 → 生产根(网关/CL
   withEnv({ ...clearAllStoreEnv(), NODE_TEST_CONTEXT: undefined }, () => {
     assert.equal(resolveThreadsRoot(), CONTROL_PLANE_PATHS.threadsDir, "生产树根");
     assert.equal(resolveAgentGraphFile(), CONTROL_PLANE_PATHS.agentGraphFile, "生产图");
-    assert.equal(resolveRecordDbPath(), `${CONTROL_PLANE_PATHS.root}/records.db`, "生产账");
+    assert.equal(resolveRecordDbPath(), join(CONTROL_PLANE_PATHS.root, "records.db"), "生产账");
   });
 });
 

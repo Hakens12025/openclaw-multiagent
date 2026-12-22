@@ -29,6 +29,15 @@ The canonical file ownership rules live in `extensions/watchdog/lib/dev/system-b
 - Keep changes inside this block unless the task is deliberately split.
 - Cross-block runtime edits require an explicit split or interface-level change.
 
+## Filesystem Primitives
+
+One implementation each, because Windows differs from POSIX in all of them (`lib/state/state-file-utils.js`, re-exported by `lib/state.js`):
+
+- `linkDirectory` creates every directory link (a junction on Windows, where symlinks need a privilege).
+- `isInsidePath` is the only containment check (Windows paths are case-insensitive).
+- `atomicWriteFile` replaces files (Windows refuses the rename while another handle is open, so it retries there).
+- `toSlashPath` gives the `/` form of a path that is stored, shown to agents, or matched against a pattern.
+
 ## Minimal Tests
 
 - `extensions/watchdog/tests/contract-store.test.js`

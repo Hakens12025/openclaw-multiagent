@@ -11,9 +11,9 @@
 // suite 判定,统一同步签名免得读序分叉。
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { basename, join, sep } from "node:path";
+import { basename, join } from "node:path";
 
-import { atomicWriteFile } from "../state/state-file-utils.js";
+import { atomicWriteFile, isInsidePath } from "../state/state-file-utils.js";
 import { resolvePhysicalWorkspacePath } from "../state/state-agent-helpers.js";
 import {
   RUN_PARTICIPANTS_DIRNAME,
@@ -46,10 +46,10 @@ export function sameContractIdentity(a, b) {
 // 因此 workspace outbox 链在切链后判 true、fail-open 保下来的真目录判 false ——
 // 树模式与真目录模式的分流以这一个判定为准。
 export function isTreePhysicalPath(inputPath) {
-  const physical = resolvePhysicalWorkspacePath(inputPath);
-  if (!physical) return false;
-  const root = resolvePhysicalWorkspacePath(resolveThreadsRoot());
-  return physical === root || physical.startsWith(root + sep);
+  return isInsidePath(
+    resolvePhysicalWorkspacePath(inputPath),
+    resolvePhysicalWorkspacePath(resolveThreadsRoot()),
+  );
 }
 
 // 采集成功当刻一次原子写。目录必须已在(树 outbox 由 staging 建),写失败由调用方兜。

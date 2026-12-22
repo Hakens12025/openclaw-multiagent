@@ -1,8 +1,9 @@
 import test from "node:test";
+import * as fsPromises from "node:fs/promises";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, rm, readFile, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readdir, readlink, rm, readFile, unlink, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -15,7 +16,10 @@ import {
   rememberRecentOperation,
   clearRecentOperationGuards,
   esc,
+  isInsidePath,
   isPathWithin,
+  linkDirectory,
+  toSlashPath,
 } from "../lib/state/state-file-utils.js";
 
 let tempDir;
@@ -48,6 +52,47 @@ test("atomicWriteFile: no leftover tmp files", async () => {
   const files = await readdir(tempDir);
   const tmpFiles = files.filter((f) => f.startsWith("atomic-clean.txt.tmp-"));
   assert.equal(tmpFiles.length, 0);
+});
+
+test("atomicWriteFile: concurrent writers and readers on one file lose no write and see no torn content", async () => {
+  // Windows 上覆盖式 rename 撞到别的句柄会报 EPERM;不重试的实现在这里会 reject。
+  const p = join(tempDir, "atomic-contended.json");
+  await atomicWriteFile(p, JSON.stringify({ n: -1 }));
+  const writes = Array.from({ length: 100 }, (_, n) => atomicWriteFile(p, JSON.stringify({ n })));
+  const reads = Array.from({ length: 100 }, async () => JSON.parse(await readFile(p, "utf8")).n);
+  await Promise.all(writes);
+  for (const n of await Promise.all(reads)) assert.ok(Number.isInteger(n));
+  const leftovers = (await readdir(tempDir)).filter((f) => f.startsWith("atomic-contended.json.tmp-"));
+  assert.deepEqual(leftovers, []);
+});
+
+// ── linkDirectory ───────────────────────────────────────────────────────────
+
+test("linkDirectory: reads back as a link to the absolute target; removing the link leaves the target alone", async () => {
+  const target = join(tempDir, "link-target");
+  const link = join(tempDir, "link");
+  await mkdir(target);
+  await writeFile(join(target, "a.txt"), "content", "utf8");
+
+  await linkDirectory(target, link);
+  assert.equal((await lstat(link)).isSymbolicLink(), true);
+  assert.equal(await readlink(link), target);
+  assert.equal(await readFile(join(link, "a.txt"), "utf8"), "content");
+
+  await unlink(link);
+  assert.equal(await readFile(join(target, "a.txt"), "utf8"), "content");
+  await linkDirectory(target, link);
+  await rm(link, { recursive: true, force: true });
+  assert.equal(await readFile(join(target, "a.txt"), "utf8"), "content", "rm -r on the link must not follow it");
+});
+
+test("linkDirectory: a missing target gives a dangling link, an existing path is not replaced", async () => {
+  const link = join(tempDir, "dangling");
+  await linkDirectory(join(tempDir, "never-created"), link);
+  assert.equal((await lstat(link)).isSymbolicLink(), true);
+  await assert.rejects(() => readdir(link), { code: "ENOENT" });
+  await assert.rejects(() => linkDirectory(tempDir, link), { code: "EEXIST" });
+  await unlink(link);
 });
 
 // ── readJsonFile ────────────────────────────────────────────────────────────
@@ -223,6 +268,55 @@ test("withLock: serializes same-key critical sections across child processes", a
   }
 });
 
+test("withLock: many processes hammering one key lose no update", async () => {
+  const controlDir = await mkdtemp(join(tmpdir(), "oc-lock-hammer-"));
+  const childScript = fileURLToPath(new URL("./helpers/with-lock-hammer-child.js", import.meta.url));
+  const counterFile = join(controlDir, "count.txt");
+  const processCount = 4;
+  const rounds = 25;
+  try {
+    await writeFile(counterFile, "0", "utf8");
+    const exitCodes = await Promise.all(Array.from({ length: processCount }, () => new Promise((resolvePromise, rejectPromise) => {
+      const child = spawn(process.execPath, [childScript, counterFile, `hammer-${controlDir}`, String(rounds)], {
+        stdio: "inherit",
+        windowsHide: true,
+      });
+      child.once("error", rejectPromise);
+      child.once("exit", resolvePromise);
+    })));
+    assert.deepEqual(exitCodes, Array(processCount).fill(0));
+    assert.equal(await readFile(counterFile, "utf8"), String(processCount * rounds));
+  } finally {
+    await rm(controlDir, { recursive: true, force: true });
+  }
+});
+
+test(
+  "withLock: mkdir EPERM on a lock being removed is contention on Windows, a real error elsewhere",
+  { skip: typeof test.mock.module === "function" ? false : "需 --experimental-test-module-mocks(npm test 已带)" },
+  async (t) => {
+    // 真实成因是持锁者正在删锁目录,约千次争用才撞上一次,靠压测复现不稳,这里直接注入。
+    let failures = 1;
+    t.mock.module("node:fs/promises", {
+      namedExports: {
+        ...fsPromises,
+        mkdir: async (path, options) => {
+          if (!options?.recursive && failures > 0) {
+            failures -= 1;
+            throw Object.assign(new Error("EPERM: operation not permitted, mkdir"), { code: "EPERM" });
+          }
+          return fsPromises.mkdir(path, options);
+        },
+      },
+    });
+    const mocked = await import("../lib/state/state-file-utils.js?lock-eperm");
+    const attempt = mocked.withLock(`eperm-${Date.now()}`, () => "acquired", { timeoutMs: 5000 });
+    if (process.platform === "win32") assert.equal(await attempt, "acquired");
+    else await assert.rejects(attempt, { code: "EPERM" });
+    assert.equal(failures, 0, "注入点必须真的走到");
+  },
+);
+
 test("withLock: releases same-process queue when cross-process acquisition times out", async () => {
   const lockKey = `cross-process-timeout-${Date.now()}`;
   const lockPath = join(
@@ -316,6 +410,24 @@ test("isPathWithin: path traversal blocked", () => {
 test("isPathWithin: prefix overlap but different dir", () => {
   // /home/user/data-extra should NOT match /home/user/data
   assert.equal(isPathWithin("/home/user/data-extra/file.txt", "/home/user/data"), false);
+});
+
+// ── isInsidePath / toSlashPath ──────────────────────────────────────────────
+
+test("isInsidePath: judged on directory boundaries after resolving, false for missing input", () => {
+  const root = resolve("/data/root");
+  assert.equal(isInsidePath(root, root), true);
+  assert.equal(isInsidePath(join(root, "a", "b"), root), true);
+  assert.equal(isInsidePath(`${root}-evil`, root), false);
+  assert.equal(isInsidePath(`${root}/a/../../x`, root), false);
+  assert.equal(isInsidePath(resolve("/data"), root), false);
+  assert.equal(isInsidePath("", root), false);
+  assert.equal(isInsidePath(root, ""), false);
+});
+
+test("toSlashPath: native separators become '/'", () => {
+  assert.equal(toSlashPath(join("a", "b", "c.md")), "a/b/c.md");
+  assert.equal(toSlashPath(null), "");
 });
 
 // ── teardown ────────────────────────────────────────────────────────────────

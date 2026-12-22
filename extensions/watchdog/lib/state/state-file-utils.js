@@ -1,14 +1,32 @@
 // lib/state/state-file-utils.js — File utilities, locking, and path safety
-import { mkdir, readFile, rm, writeFile, rename, stat } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { mkdir, readFile, rm, writeFile, rename, stat, symlink } from "node:fs/promises";
+import { dirname, join, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { createHash, randomBytes } from "node:crypto";
-import { HOME } from "./state-paths.js";
+import { HOME, IS_WINDOWS } from "./state-paths.js";
 
 // Lock maps — owned here, withLock operates on them directly
 export const operationLocks = new Map();
 const recentOperationGuards = new Map(); // key → timeout handle
 const CROSS_PROCESS_LOCK_ROOT = join(tmpdir(), "openclaw-state-locks");
+
+// Windows 上目标文件正被别的句柄打开(并发读者/写者、杀毒扫描)时,覆盖式 rename 会拿到这几个码,
+// 句柄一放就好;POSIX 的 rename 没有这个状态,遇错即真错,不重试。
+const WINDOWS_SHARING_ERROR_CODES = new Set(["EPERM", "EACCES", "EBUSY"]);
+const WINDOWS_RENAME_RETRY_BUDGET_MS = 5000;
+
+async function renameReplacing(sourcePath, targetPath) {
+  const deadline = Date.now() + WINDOWS_RENAME_RETRY_BUDGET_MS;
+  for (;;) {
+    try {
+      await rename(sourcePath, targetPath);
+      return;
+    } catch (error) {
+      if (!IS_WINDOWS || !WINDOWS_SHARING_ERROR_CODES.has(error?.code) || Date.now() >= deadline) throw error;
+      await sleep(5 + Math.random() * 20);
+    }
+  }
+}
 
 export async function atomicWriteFile(filePath, data) {
   const tmp = filePath + `.tmp-${randomBytes(4).toString("hex")}`;
@@ -16,7 +34,14 @@ export async function atomicWriteFile(filePath, data) {
   // 原子写的临时文件与正本同目录,父缺席=ENOENT。属"原子写"契约的一部分,不是各调用方的事。
   await mkdir(dirname(tmp), { recursive: true });
   await writeFile(tmp, data);
-  await rename(tmp, filePath);
+  await renameReplacing(tmp, filePath);
+}
+
+// 目录级链的唯一写点。type 用 junction:Windows 建符号链接要特权(或开发者模式),目录联接不要,
+// 而 lstat/readlink/unlink/rm 对两者同语义;POSIX 忽略 type,照旧是符号链接。
+// 联接只认绝对目标,与树链规范(绝对路径目标)一致,resolve 兜底。
+export async function linkDirectory(targetDir, linkPath) {
+  await symlink(resolve(targetDir), linkPath, "junction");
 }
 
 function buildCrossProcessLockPath(key) {
@@ -75,9 +100,15 @@ async function maybeClearStaleCrossProcessLock(lockPath, key, timeoutMs, pollMs)
   return true;
 }
 
+// 建锁目录失败是不是因为锁被占着。Windows:前任持有者的锁目录处于"待删除"态时,mkdir 报 EPERM 而不是 EEXIST,同样是占用。
+export function isLockDirectoryHeld(error) {
+  return error?.code === "EEXIST" || (IS_WINDOWS && error?.code === "EPERM");
+}
+
 async function acquireCrossProcessLock(key, { timeoutMs = 30000, pollMs = 25 } = {}) {
   const lockPath = buildCrossProcessLockPath(key);
   const deadline = Date.now() + timeoutMs;
+  let lastError = null;
   await mkdir(CROSS_PROCESS_LOCK_ROOT, { recursive: true });
 
   while (Date.now() < deadline) {
@@ -89,12 +120,14 @@ async function acquireCrossProcessLock(key, { timeoutMs = 30000, pollMs = 25 } =
         ts: Date.now(),
       }, null, 2), "utf8");
       return async () => {
-        await rm(lockPath, { recursive: true, force: true }).catch(() => {});
+        // 等锁者可能正读着 owner.json:Windows 上目录会短暂删不掉,重试到删净,否则锁要等超时才清。
+        await rm(lockPath, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 }).catch(() => {});
       };
     } catch (error) {
-      if (error?.code !== "EEXIST") {
+      if (!isLockDirectoryHeld(error)) {
         throw error;
       }
+      lastError = error;
       const cleared = await maybeClearStaleCrossProcessLock(lockPath, key, timeoutMs, pollMs);
       if (!cleared) {
         await sleep(pollMs);
@@ -102,7 +135,7 @@ async function acquireCrossProcessLock(key, { timeoutMs = 30000, pollMs = 25 } =
     }
   }
 
-  throw new Error(`withLock("${key}") timed out after ${timeoutMs}ms`);
+  throw new Error(`withLock("${key}") timed out after ${timeoutMs}ms`, { cause: lastError });
 }
 
 export async function withLock(key, fn, { timeoutMs = 30000 } = {}) {
@@ -195,8 +228,21 @@ export async function readJsonFile(filePath) {
   }
 }
 
+// 路径的 `/` 分隔形态:写进配置/合约/索引、给 agent 看、与模式匹配时用;POSIX 上原样返回。
+export function toSlashPath(filePath) {
+  return String(filePath || "").split(sep).join("/");
+}
+
+// 路径包含的唯一判定(词法,含根本身;异盘符与 UNC 天然不含)。Windows 文件系统大小写不敏感,
+// 同一目录的不同大小写拼写必须判为同一个。
+export function isInsidePath(targetPath, rootPath) {
+  if (!targetPath || !rootPath) return false;
+  const comparable = (value) => (IS_WINDOWS ? resolve(value).toLowerCase() : resolve(value));
+  const target = comparable(targetPath);
+  const root = comparable(rootPath);
+  return target === root || target.startsWith(`${root}${sep}`);
+}
+
 export function isPathWithin(filePath, allowedDir) {
-  const resolved = resolve(String(filePath).replace(/^~/, HOME));
-  const allowed = resolve(allowedDir);
-  return resolved.startsWith(allowed + "/") || resolved === allowed;
+  return isInsidePath(String(filePath).replace(/^~/, HOME), allowedDir);
 }

@@ -23,12 +23,8 @@ function getPatternCount(ledger, errorType) {
 }
 
 test("error ledger preserves sibling error records under concurrent writes", async () => {
-  const before = JSON.parse(await readFile(ERROR_LEDGER_FILE, "utf8").catch(() => JSON.stringify({ patterns: [] })));
-  const beforeTimeout = getPatternCount(before, "timeout");
-  const beforeFileNotFound = getPatternCount(before, "file_not_found");
   const logger = { info() {}, warn() {} };
-
-  await Promise.all([
+  const recordPair = () => Promise.all([
     recordErrorPattern({
       error: `timeout exceeded ${Date.now()}`,
       agentId: "error-ledger-a",
@@ -42,6 +38,14 @@ test("error ledger preserves sibling error records under concurrent writes", asy
       logger,
     }),
   ]);
+
+  // 先记一轮再取基数:随仓的账本条目 7 天即过期,首次写入会把旧计数清掉,拿它当基数必错。
+  await recordPair();
+  const before = JSON.parse(await readFile(ERROR_LEDGER_FILE, "utf8"));
+  const beforeTimeout = getPatternCount(before, "timeout");
+  const beforeFileNotFound = getPatternCount(before, "file_not_found");
+
+  await recordPair();
 
   const after = JSON.parse(await readFile(ERROR_LEDGER_FILE, "utf8"));
   assert.equal(getPatternCount(after, "timeout"), beforeTimeout + 1);

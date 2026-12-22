@@ -24,6 +24,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 
 import { closeRecordDatabasesForTests, openDatabase } from "../lib/record-plane/database.js";
@@ -38,7 +39,7 @@ import {
 import { recordContractHome } from "../lib/archive/thread-tree-store.js";
 import { appendTraceEvent } from "../lib/evidence/session-trace-store.js";
 
-const SCRIPTS_DIR = new URL("../scripts/", import.meta.url).pathname;
+const SCRIPTS_DIR = fileURLToPath(new URL("../scripts/", import.meta.url));
 
 // 换私有 records 库并返回路径(写入侧每次写入惰性 resolveRecordDbPath,换即生效)。
 function usePrivateDb(label) {

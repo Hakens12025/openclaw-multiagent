@@ -2,6 +2,8 @@ import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
+import { isLockDirectoryHeld } from "../state/state-file-utils.js";
+
 const TEST_LOCK_ROOT = join(tmpdir(), "openclaw-test-locks");
 const GLOBAL_TEST_ENVIRONMENT_LOCK_TIMEOUT_MS = 60 * 60 * 1000;
 const LOCK_OWNER_FILENAME = "owner.json";
@@ -34,10 +36,11 @@ async function acquireDirectoryLock(lockName, {
         updatedAt: Date.now(),
       }, null, 2));
       return async () => {
-        await rm(lockDir, { recursive: true, force: true });
+        // Windows 上等锁者正读着 owner.json 时目录会短暂删不掉,重试即可
+        await rm(lockDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 });
       };
     } catch (error) {
-      if (error?.code !== "EEXIST") {
+      if (!isLockDirectoryHeld(error)) {
         throw error;
       }
       if (await reapStaleDirectoryLock(lockDir, { legacyStaleMs })) {

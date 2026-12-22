@@ -17,6 +17,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 // 本文件锁的是 gseq/boots 的【绝对值】(boots 恰好一行、maxGseq 等于本文件写入),
 // 而 npm test 的 OPENCLAW_RECORD_DB 是全测试文件进程共享的(/tmp/openclaw-test-records),
@@ -34,7 +35,7 @@ import {
   shadowTraceEvent,
 } from "../lib/record-plane/record-writer.js";
 
-const SCRIPTS_DIR = new URL("../scripts/", import.meta.url).pathname;
+const SCRIPTS_DIR = fileURLToPath(new URL("../scripts/", import.meta.url));
 
 function runEvent(seq, runId = "r-gseq") {
   return {

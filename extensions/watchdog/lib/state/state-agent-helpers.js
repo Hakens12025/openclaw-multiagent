@@ -1,14 +1,17 @@
 // lib/state/state-agent-helpers.js — Agent identity and workspace helpers
 import { lstatSync, readlinkSync, realpathSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
-import { HOME } from "./state-paths.js";
+import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { HOME, IS_WINDOWS } from "./state-paths.js";
 import { runtimeAgentConfigs } from "./state-collections.js";
 import { AGENT_ROLE, AGENT_WORKSPACE_OVERRIDES } from "../agent/agent-metadata.js";
 
-function expandHomePath(filePath) {
-  return typeof filePath === "string" && filePath.trim()
-    ? filePath.trim().replace(/^~(?=\/|$)/, HOME)
-    : null;
+// 配置里 ~ 前缀路径的唯一展开点;空值返回 null,非 ~ 路径原样返回。
+export function expandHomePath(filePath) {
+  const value = typeof filePath === "string" ? filePath.trim() : "";
+  if (!value) return null;
+  return value === "~" || value.startsWith("~/") || value.startsWith(`~${sep}`)
+    ? join(HOME, value.slice(1))
+    : value;
 }
 
 export const isWorker = (agentId) => {
@@ -44,7 +47,7 @@ export function normalizeToolPath(rawPath) {
 export function resolveWorkspacePath(rawPath, workspaceDir) {
   const normalized = normalizeToolPath(rawPath);
   if (!normalized) return "";
-  if (normalized.startsWith("/") || /^[A-Za-z]:[\\/]/.test(normalized)) {
+  if (isAbsolute(normalized) || /^[A-Za-z]:[\\/]/.test(normalized)) {
     return resolve(normalized);
   }
   return workspaceDir ? resolve(workspaceDir, normalized) : normalized;
@@ -69,6 +72,19 @@ export function resolveWorkspacePath(rawPath, workspaceDir) {
 //   between). This is defense-in-depth for the internal-agent threat model,
 //   not a hard security boundary.
 const MAX_GUARD_SYMLINK_HOPS = 40;
+
+// On Windows one file has many spellings: case, 8.3 short names, \\?\ prefixes,
+// "name:stream" suffixes. Only the native realpath folds the first three into
+// one canonical path; the JS one returns them as given, and a guard comparing
+// prefixes would take the alias for a different location.
+const canonicalRealpathSync = IS_WINDOWS ? realpathSync.native : realpathSync;
+
+// A UNC path may be a second name for a local directory (\\localhost\C$\...),
+// and nothing in the path says so: guards that forbid specific locations cannot
+// clear such a target.
+export function isUncPath(filePath) {
+  return IS_WINDOWS && String(filePath || "").startsWith("\\\\");
+}
 
 // —— Per-agent physical guard anchors ——
 // Tree-link norm: workspace tree links (outbox/, inbox/ → threads/{t}/runs/{r}/
@@ -144,13 +160,15 @@ function physicalizeAbsolutePath(lexicalAbsolutePath, hops) {
     }
     const parent = dirname(existingAncestor);
     if (parent === existingAncestor) break;
-    missingTail.unshift(basename(existingAncestor));
+    // Writing "name:stream" on Windows writes into the file "name".
+    const segment = basename(existingAncestor);
+    missingTail.unshift(IS_WINDOWS ? segment.replace(/:.*$/, "") : segment);
     existingAncestor = parent;
   }
 
   let physicalAncestor = existingAncestor;
   try {
-    physicalAncestor = realpathSync(existingAncestor);
+    physicalAncestor = canonicalRealpathSync(existingAncestor);
   } catch {
     physicalAncestor = existingAncestor;
   }

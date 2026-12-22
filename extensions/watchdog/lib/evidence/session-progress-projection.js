@@ -9,11 +9,10 @@
 // 2026-08-09 拔除待重做,本模块只做进度投影,不下判断。
 // 这里刻意不复制。
 
-import { sep } from "node:path";
-
 import { clearSession as clearLoopSession, clearAllSessions as clearAllLoopSessions } from "../runtime/execution-hard-stop-registry.js";
 import { participantOutboxDirFor } from "../archive/thread-tree-store.js";
 import { resolvePhysicalWorkspacePath } from "../state/state-agent-helpers.js";
+import { isInsidePath, toSlashPath } from "../state/state-file-utils.js";
 
 const progressBySession = new Map();
 
@@ -92,7 +91,7 @@ export function recordProgressToolCall(sessionKey, { tool, targetPath, writeSucc
   record.lastWritePath = targetPath;
 
   // includes 而非 ===:落点是解析后的绝对路径,合约 output 可能是相对片段。
-  if (record.outputPath && targetPath.includes(record.outputPath)) {
+  if (record.outputPath && toSlashPath(targetPath).includes(toSlashPath(record.outputPath))) {
     record.outputCommitted = true;
     record.committedWritePath = targetPath;
     return true;
@@ -101,10 +100,7 @@ export function recordProgressToolCall(sessionKey, { tool, targetPath, writeSucc
   // 树内命中:写落点物理化后(outbox 链解析进树)落在本合约树 outbox 目录内。
   if (record.treeOutboxDir) {
     const physicalTarget = resolvePhysicalWorkspacePath(targetPath);
-    if (
-      physicalTarget
-      && (physicalTarget === record.treeOutboxDir || physicalTarget.startsWith(record.treeOutboxDir + sep))
-    ) {
+    if (isInsidePath(physicalTarget, record.treeOutboxDir)) {
       record.outputCommitted = true;
       record.committedWritePath = physicalTarget;
       return true;
