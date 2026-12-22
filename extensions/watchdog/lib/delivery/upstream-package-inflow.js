@@ -186,15 +186,20 @@ export async function copyUpstreamArtifactsToInbox({ contractId, agentId, logger
       const sealed = findSealedOutbox(sourceCid, { agentId: up });
       if (sealed && sealed.agentId === up) {
         const linkPath = join(upstreamRoot, up);
+        // 指针清单/主交付物从 seal 取(采集事实),异于拷贝路的落盘实况。封条列了、目录里却
+        // 已经没有的文件记入 failures 且不进清单:指给下游一个读不到的路径,比缺料本身更糟。
+        const files = [];
+        for (const name of Array.isArray(sealed.seal?.files) ? sealed.seal.files : []) {
+          if (typeof name !== "string" || !name.trim()) continue;
+          if (existsSync(join(sealed.outboxDir, name))) files.push(name);
+          else failures.push({ producer: up, reason: `sealed file ${name}: not found in producer outbox` });
+        }
+        files.sort();
         try {
           await mkdir(upstreamRoot, { recursive: true });
           // 陈旧条目(前轮拷贝目录/旧链)先摘,再落链;树链规范:绝对路径目标。
           await rm(linkPath, { recursive: true, force: true });
           await linkDirectory(sealed.outboxDir, linkPath);
-          // 指针清单/主交付物从 seal 取(采集事实),异于拷贝路的落盘实况。
-          const files = (Array.isArray(sealed.seal?.files) ? sealed.seal.files : [])
-            .filter((name) => typeof name === "string" && name.trim())
-            .sort();
           const declaredPrimary = typeof sealed.seal?.primary === "string" ? sealed.seal.primary : null;
           copiedProducers.push(up);
           packages.push({
