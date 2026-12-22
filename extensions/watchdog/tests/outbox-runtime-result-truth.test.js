@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import {
   collectWorkerOutbox,
@@ -87,7 +87,7 @@ test("collectWorkerOutbox reads a submitted runtime_result and collects its decl
     assert.equal(result.explicitRuntimeResult, true);
     assert.equal(result.stageRunResult?.semanticStageId, stageRuntime.currentStageId);
     assert.equal(result.stageCompletion?.transition?.kind, "follow_graph");
-    assert.equal(result.primaryOutputPath?.endsWith(`/${outputFileName}`), true);
+    assert.equal(basename(result.primaryOutputPath || ""), outputFileName);
   } finally {
     await cleanupWorkspace(agentId, artifactPaths);
   }

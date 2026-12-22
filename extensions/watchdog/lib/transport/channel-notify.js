@@ -2,17 +2,19 @@
 // Replaces qq.js: unified token management, proxy-aware (undici ProxyAgent), no duplicate client.
 
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { cfg } from "../state.js";
+import { OC } from "../state/state-paths.js";
 import { isSyntheticQQTarget } from "../routing/qq-reply-target.js";
 
-const QQBOT_DIST = join(process.env.HOME || "", ".openclaw", "extensions", "qqbot", "dist", "src");
+const QQBOT_DIST = join(OC, "extensions", "qqbot", "dist", "src");
 
 let _qqbot = null;
 async function loadQQBot() {
   if (_qqbot) return _qqbot;
   const [outbound, api] = await Promise.all([
-    import(join(QQBOT_DIST, "outbound.js")),
-    import(join(QQBOT_DIST, "api.js")),
+    import(pathToFileURL(join(QQBOT_DIST, "outbound.js"))),
+    import(pathToFileURL(join(QQBOT_DIST, "api.js"))),
   ]);
   _qqbot = {
     sendText: outbound.sendText,

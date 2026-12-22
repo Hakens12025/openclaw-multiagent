@@ -1,12 +1,14 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
-// mock 特定符必须与被测 lib 的动态 import 特定符逐字同源(channel-notify.js:8 用
-// process.env.HOME 拼 QQBOT_DIST)——写死 /Users/<user> 在 CI/别机 HOME 下 mock 落空,
+// mock 特定符必须与被测 lib 的动态 import 特定符逐字同源(channel-notify.js 用
+// homedir()/.openclaw 拼 QQBOT_DIST)——写死 /Users/<user> 在 CI/别机 HOME 下 mock 落空,
 // 真 import 走丢(qqbot/dist 被 gitignore)→ qqNotify 全线 ok:false。
-const QQBOT_DIST = join(process.env.HOME || "", ".openclaw", "extensions", "qqbot", "dist", "src");
+const QQBOT_DIST = join(homedir(), ".openclaw", "extensions", "qqbot", "dist", "src");
 
 // mock.module 注册时即解析特定符:dist 是构建产物(gitignore),全新 checkout/离线 CI 缺席
 // → 注册直接 ERR_MODULE_NOT_FOUND 拖垮全文件。存在才注册;吃 mock 的传输用例同门 skip,
@@ -35,7 +37,7 @@ mock.module("../lib/agent/agent-identity.js", {
 });
 
 if (qqbotDistPresent) {
-  mock.module(join(QQBOT_DIST, "outbound.js"), {
+  mock.module(pathToFileURL(join(QQBOT_DIST, "outbound.js")).href, {
     namedExports: {
       sendText: async (payload) => {
         sendTextCalls.push(payload);
@@ -48,7 +50,7 @@ if (qqbotDistPresent) {
     },
   });
 
-  mock.module(join(QQBOT_DIST, "api.js"), {
+  mock.module(pathToFileURL(join(QQBOT_DIST, "api.js")).href, {
     namedExports: {
       getAccessToken: async () => "token",
       sendC2CInputNotify: async () => ({}),

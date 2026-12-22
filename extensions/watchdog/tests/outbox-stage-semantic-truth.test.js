@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { tmpdir } from "node:os";
 
 import {
@@ -180,12 +180,12 @@ test("collectWorkerOutbox treats all artifact files as committed artifacts when 
     assert.equal(result.stageRunResult?.status, "completed");
     assert.equal(result.stageCompletion?.status, "completed");
     assert.deepEqual(
-      collectedArtifactPaths.map((filePath) => filePath.split("/").pop()).sort(),
+      collectedArtifactPaths.map((filePath) => basename(filePath)).sort(),
       [primaryFileName, secondaryFileName].sort(),
       "all non-control outbox files should be collected without manifest parsing",
     );
     assert.equal(
-      primaryArtifactPath?.split("/").pop(),
+      basename(primaryArtifactPath || ""),
       primaryFileName,
       "primary output should default to the contract output-compatible markdown artifact",
     );

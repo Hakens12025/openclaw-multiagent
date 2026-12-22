@@ -20,8 +20,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, utimes, writeFile } from "node:fs/promises";
 import { existsSync, mkdtempSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 
 import { registerRuntimeAgents } from "../lib/agent/agent-identity.js";
 import { bindParticipantOutbox, isSameTruthDomain } from "../lib/routing/mailbox/runtime-mailbox.js";
@@ -270,7 +270,8 @@ test("⑤D6 真值域同域判定:生产/沙箱放行,混域 skip 切链 fail-op
   // 谓词三态(直测)
   // 店根门卫(§13)语义:测试进程树根由门卫沙箱化,不再依赖 env 在场;
   // 生产态模拟只需摘 NODE_TEST_CONTEXT(非测试进程+无种子=生产根)。
-  const realishWorkspace = join(homedir(), ".openclaw", "workspaces", "b4seal-phantom-agent");
+  // "真 workspace"取 tmp 之外的路径;不从 homedir() 拼——隔离跑测试时家目录可能就在 tmp 里。
+  const realishWorkspace = join(dirname(tmpdir()), "b4seal-outside-tmp", "workspaces", "b4seal-phantom-agent");
   const savedTestCtx = process.env.NODE_TEST_CONTEXT;
   try {
     delete process.env.NODE_TEST_CONTEXT;

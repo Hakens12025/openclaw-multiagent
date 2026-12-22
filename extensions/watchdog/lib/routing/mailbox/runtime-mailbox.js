@@ -1,7 +1,7 @@
-import { cp, lstat, mkdir, readdir, readFile, readlink, rename, rm, rmdir, symlink, unlink } from "node:fs/promises";
+import { cp, lstat, mkdir, readdir, readFile, readlink, rename, rm, rmdir, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve, sep } from "node:path";
-import { atomicWriteFile } from "../../state.js";
+import { basename, dirname, join, resolve } from "node:path";
+import { atomicWriteFile, isInsidePath, linkDirectory } from "../../state.js";
 import { cacheContractSnapshot } from "../../store/contract-store.js";
 import {
   resolveMailboxHandlerForAgent,
@@ -94,12 +94,9 @@ export function isSameTruthDomain(workspaceDir) {
   const treeRootPhysical = resolvePhysicalWorkspacePath(treeRoot);
   const productionRootPhysical = resolvePhysicalWorkspacePath(CONTROL_PLANE_PATHS.threadsDir);
   if (treeRootPhysical && treeRootPhysical === productionRootPhysical) return true;
-  const workspacePhysical = resolvePhysicalWorkspacePath(workspaceDir);
-  const tmpRootPhysical = resolvePhysicalWorkspacePath(tmpdir());
-  return Boolean(
-    workspacePhysical
-    && tmpRootPhysical
-    && (workspacePhysical === tmpRootPhysical || workspacePhysical.startsWith(tmpRootPhysical + sep)),
+  return isInsidePath(
+    resolvePhysicalWorkspacePath(workspaceDir),
+    resolvePhysicalWorkspacePath(tmpdir()),
   );
 }
 
@@ -204,7 +201,7 @@ export async function bindParticipantOutbox({ agentId, workspace, contractId, lo
       await unlink(outboxDir);
     }
 
-    await symlink(treeOutboxDir, outboxDir, "dir");
+    await linkDirectory(treeOutboxDir, outboxDir);
     logger?.info?.(`[mailbox] bindParticipantOutbox(${agentId}): outbox → ${treeOutboxDir}`);
     return { linked: true, treeOutboxDir };
   } catch (bindError) {
