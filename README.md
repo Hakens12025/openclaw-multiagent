@@ -4,9 +4,12 @@
 
 **多 Agent 协作平台 —— 代码控制流程，LLM 负责内容。**
 
+> **已停止开发（2026-12-24）。** 后续由 KKSL-control 接替，这里不再加功能、不再修问题，代码和文档原样保留。
+> 接替的只有“前台分诊”这个做法，在 KKSL-control 里重新实现；QQ 与飞书、定时任务、向量检索没有搬过去，这里的数据也不会迁移。
+
 本项目基于 @OpenClaw 2026.03.02 版本开发，后续未做上游适配，请注意
 
-[![status](https://img.shields.io/badge/status-WIP-orange)](https://github.com/Hakens12025/openclaw-multiagent)
+[![status](https://img.shields.io/badge/status-discontinued-lightgrey)](https://github.com/Hakens12025/openclaw-multiagent)
 [![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20WSL2-lightgrey)](https://github.com/Hakens12025/openclaw-multiagent)
 [![node](https://img.shields.io/badge/node-22.13%2B-green)](https://nodejs.org/)
 
@@ -18,7 +21,7 @@
 
 把多个 LLM agent 放进同一个工作空间，用一条传送带让它们协作：每个 agent 读自己的 inbox、处理、写 outbox 然后停下，平台按 graph 授权把产物投递给下一个 agent。换一套拓扑只改 JSON 配置，平台代码一行不动。
 
-> 个人研究项目，还在持续演进。核心（inbox/outbox + graph 调度 + SQLite 记账）稳定可用，日常在 macOS 上跑。想一起折腾 agent 架构的，欢迎 star / 提 issue。
+> 个人研究项目，已停止开发。停止时核心（inbox/outbox + graph 调度 + SQLite 记账）可用，日常在 macOS 上跑。
 
 ## 快速开始
 
